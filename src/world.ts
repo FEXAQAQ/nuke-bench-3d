@@ -4,11 +4,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Block } from './physics.worker'
 import { districts, wave, magnification } from './districts'
 import { eruption } from './eruption'
+import { daylight } from './sky'
 
 export function world(canvas:HTMLCanvasElement){
   const renderer = new T.WebGLRenderer({canvas,antialias:true})
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(45,1,.5,1600)
   scene.background = new T.Color(0x94cae7)
+  const weather=daylight(scene)
   scene.fog = new T.FogExp2(0xa7cee4,.00138)
   const controls = new OrbitControls(camera,canvas)
   controls.enablePan=false
@@ -332,6 +334,7 @@ export function world(canvas:HTMLCanvasElement){
     payload.position.set(t<-2?aircraft.position.x:-34*(1-fall)**2,80.65*(1-fall*fall),16)
     payload.rotation.z=Math.PI/2*(1-fall)
     direct(t,running)
+    weather(camera,time,t<0?0:Math.exp(-t*.48))
     const affected=skyline(t,level)
     effects(t,level,camera,running)
     renderer.render(scene,camera)
