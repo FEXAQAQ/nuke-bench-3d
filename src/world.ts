@@ -4,11 +4,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Block } from './physics.worker'
 import { districts, wave, magnification } from './districts'
 import { eruption } from './eruption'
+import { aftermath } from './aftermath'
+import { lens } from './lens'
 import { daylight } from './sky'
 import { fleet } from './fleet'
 
 export function world(canvas:HTMLCanvasElement){
   const renderer = new T.WebGLRenderer({canvas,antialias:true})
+  const composite=lens(renderer)
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(45,1,.5,1600)
   scene.background = new T.Color(0x94cae7)
   const weather=daylight(scene)
@@ -33,7 +36,16 @@ export function world(canvas:HTMLCanvasElement){
   resize()
   window.addEventListener('resize',resize)
   const sun=new T.DirectionalLight(0xffebca,2.3)
-  sun.position.set(-45,65,25)
+  sun.position.set(-160,230,95)
+  if(innerWidth>=760){
+    renderer.shadowMap.enabled=true
+    renderer.shadowMap.type=T.PCFShadowMap
+    sun.castShadow=true
+    sun.shadow.mapSize.set(1536,1536)
+    sun.shadow.normalBias=.18
+    Object.assign(sun.shadow.camera,{left:-220,right:220,bottom:-220,top:220,near:1,far:700})
+    sun.shadow.camera.updateProjectionMatrix()
+  }
   const ambient=new T.HemisphereLight(0xfffaff,0x99bbdd,1.48)
   scene.add(sun,ambient)
   let seed=875
@@ -72,10 +84,23 @@ export function world(canvas:HTMLCanvasElement){
           add(a,j,z-3,4,.64,.08,0x32536b)
           add(a-2.5,j,z,.08,.64,5,0x35516a)
         }
-        for(let index=first;index<list.length;index++){
-          parts.push({index,local:new T.Matrix4().makeTranslation(-a,-y,-z).multiply(list[index][0]),body:blocks.length})
+        // Cut shore facades and slabs together so the windows follow their own pieces.
+        const original=list.splice(first)
+        const cuts=z===-12?[-2.5,-.86,.86,2.5]:[-2.5,2.5]
+        for(let j=1;j<cuts.length;j++){
+          const left=a+cuts[j-1],right=a+cuts[j],cx=(left+right)/2
+          for(const [source,paint] of original){
+            const v=source.elements
+            const lo=Math.max(j===1?-Infinity:left,v[12]-v[0]/2)
+            const hi=Math.min(j===cuts.length-1?Infinity:right,v[12]+v[0]/2)
+            if(hi<=lo)continue
+            const matrix=source.clone().setPosition((hi+lo)/2,v[13],v[14])
+            matrix.elements[0]=hi-lo
+            parts.push({index:list.length,local:new T.Matrix4().makeTranslation(-cx,-y,-z).multiply(matrix),body:blocks.length})
+            list.push([matrix,paint])
+          }
+          blocks.push({x:cx,y,z,w:right-left,h:height,d:6})
         }
-        blocks.push({x:a,y,z,w:5,h:height,d:6})
       }
     }
     for(const a of [x+2,x+6]){
@@ -166,6 +191,7 @@ export function world(canvas:HTMLCanvasElement){
     const mesh=new T.InstancedMesh(geometry,new T.MeshStandardMaterial({flatShading:true}),list.length)
     list.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
     scene.add(mesh)
+    mesh.receiveShadow=true
     if(geometry===cube)buildings=mesh
   }
   const cars=Array.from({length:14},(_,i)=>{
@@ -213,14 +239,24 @@ export function world(canvas:HTMLCanvasElement){
       void main(){
         p=position;
         float r=length(p.xz-vec2(0.,16.));
-        float d=(r-age*speed)*6./speed;
+        float ripple=.64*sin(p.x*.33+age)+.41*cos(p.z*.73-age*2.);
+        float d=(r-age*speed)*6./speed+ripple;
+        float runup=smoothstep(-2.,4.,-p.z)*smoothstep(.25,1.2,age-r/speed)*(1.-smoothstep(6.,10.,age));
         float wave=exp(-d*d*.13)+.36*exp(-pow(abs(d+8.),2.)*.18);
         crest=wave*smoothstep(0.,.6,age)*(1.-smoothstep(6.,10.,age));
         p.y=.14*sin(p.x*.7+clock)*cos(p.z*1.4+clock)+height*crest*exp(-r*.007);
+        p.y+=runup*(2.8+.11*height)*exp(-r*.008);
+        p.xz+=p.xz==vec2(0.,16.)?vec2(0.):normalize(p.xz-vec2(0.,16.))*crest*height*.19;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
       uniform float age,clock;
+      float waterNoise(vec2 uv){
+        vec2 cell=floor(uv),f=fract(uv);
+        f=f*f*(3.-2.*f);
+        vec4 hash=fract(sin(dot(cell,vec2(31.33,71.83))+vec4(0.,31.33,71.83,103.16))*4375.);
+        return mix(mix(hash.x,hash.y,f.x),mix(hash.z,hash.w,f.x),f.y);
+      }
       uniform vec3 horizon;
       varying float crest;
       varying vec3 p;
@@ -234,14 +270,22 @@ export function world(canvas:HTMLCanvasElement){
           vec2 ray=normalize(cameraPosition.xz-vec2(0.,16.));
           vec2 delta=p.xz-vec2(0.,16.);
           float stripe=abs(dot(delta,vec2(ray.y,-ray.x))+sin(p.z*3.+clock)*1.6);
-          c*=.52+.48*smoothstep(1.,9.,age);
-          c+=vec3(1.,.39,.07)*exp(-stripe*.12-length(delta)*.013-age*.29)*2.6;
+          vec2 foamUV=(p.xz+vec2(p.y*.41,p.y*.78))*.53;
+          float foam=waterNoise(foamUV+clock*.88)+.52*waterNoise(foamUV*3.1-clock)-.78;
+          float wake=smoothstep(.37,1.1,crest+foam*.54);
+          float churn=smoothstep(.2,3.,age)*exp(-length(delta)*.011);
+          c=mix(c,vec3(.29,.255,.19),churn*.85);
+          c*=.58+.24*smoothstep(1.,9.,age);
+          c=mix(c,vec3(.88,.96,1.),wake);
+          c+=vec3(.35,.45,.49)*smoothstep(.23,.62,foam)*crest;
+          c+=vec3(1.,.39,.07)*exp(-stripe*.12-length(delta)*.013-age*.62)*1.65;
         }
-        gl_FragColor=vec4(mix(c,pow(horizon,vec3(.4545)),smoothstep(250.,630.,length(p))),1.);
+        gl_FragColor=vec4(mix(pow(max(c,vec3(0.)),vec3(2.2)),horizon,smoothstep(250.,630.,length(p))),1.);
+        #include <colorspace_fragment>
       }`
   })
   function water(level:number){
-    const n=(innerWidth<760?[80,104,128,150]:[180,260,350,408])[level]
+    const n=(innerWidth<760?[60,76,92,104]:[180,260,335,360])[level]
     const grid=new T.PlaneGeometry(480,480,n,n).rotateX(-Math.PI/2)
     // Concentrate vertices near the coast while keeping the distant horizon.
     const pos=grid.attributes.position
@@ -270,6 +314,7 @@ export function world(canvas:HTMLCanvasElement){
     payload.add(fin)
   }
   scene.add(aircraft,payload)
+  const burn=aftermath(scene)
   const effects=eruption(scene,random)
   const sky=scene.background as T.Color
   const fog=scene.fog
@@ -284,11 +329,13 @@ export function world(canvas:HTMLCanvasElement){
       tracking=false
     }
     fog.density=.00138-(reduced?0:.00052*T.MathUtils.smoothstep(t,1,6)*magnification[level]/3.8)
-    const impact=t<0?0:Math.exp(-t*.48)
-    ambient.intensity=1.48-impact*1.16
-    sun.intensity=2.3-impact*1.99
-    sky.setHex(0x94cae7).lerp(new T.Color(0x2f2439),impact)
-    fog.color.setHex(0xa7cee4).lerp(new T.Color(0x71434a),impact)
+    const haze=T.MathUtils.smoothstep(t,1,6)*(.32+.16*level)
+    const impact=t<0?0:Math.exp(-t*.48)*(reduced?.35:1)
+    fog.density+=.00064*haze
+    ambient.intensity=1.48-impact*1.16-haze*.94
+    sun.intensity=2.3-impact*1.99-haze*1.62
+    sky.setHex(0x94cae7).lerp(new T.Color(0x2f2439),impact).lerp(new T.Color(0x76584a),haze)
+    fog.color.setHex(0xa7cee4).lerp(new T.Color(0x71434a),impact).lerp(new T.Color(0x8c6852),haze)
     if(!running || reduced)return
     if(!tracking){
       tracking=true
@@ -299,18 +346,21 @@ export function world(canvas:HTMLCanvasElement){
     const smooth=T.MathUtils.smoothstep
     const intro=smooth(t,-4,-2.7)
     const dive=smooth(t,-1.5,.05)
-    const pull=1-Math.exp(-Math.max(0,t)*.65)
+    const pull=smooth(t,.19,3.25)
     const wide=innerWidth<innerHeight?1.5:1
     const size=magnification[level]
-    const distance=(169-75*dive+(size*72-54)*pull+size*26*smooth(t,2,6))*wide
-    const angle=.38+Math.min(5,Math.max(0,t))*.05
-    const shake=t<0?0:Math.exp(-t*2.3)
-    camera.position.set(Math.sin(angle)*distance,56-28*dive+pull*size*39+size*26*smooth(t,3,8)+shake*Math.cos(53*t),16+Math.cos(angle)*distance).lerp(saved,1-intro)
-    controls.target.set(0,38-28*dive+pull*(size*24-10)+shake*Math.sin(68*t),16).lerp(target,1-intro)
+    const reveal=smooth(t,3.6,9)
+    const distance=(169-65*dive+(44+level*37)*pull+reveal*(62+level*13))*wide
+    const angle=.38+pull*.23+reveal*.47
+    const shake=t<0?0:(.6+level*.28)*(Math.exp(-t*3)+.58*Math.exp(-Math.abs(t-.92)*5))
+    camera.position.set(Math.sin(angle)*distance,56-36*dive+pull*(35+level*11)+reveal*size*32+shake*Math.cos(53*t),16+Math.cos(angle)*distance).lerp(saved,1-intro)
+    controls.target.set(-reveal*size*7,38-23*dive+smooth(t,0,2.85)*(size*24-15)+smooth(t,0,.8)*(1-smooth(t,1,3))*level*6+reveal*4,16-reveal*size*10).lerp(target,1-intro)
+    controls.target.y+=shake*Math.sin(68*t)
     camera.lookAt(controls.target)
   }
   const dummy=new T.Object3D()
   function render(time:number,t:number,running:boolean){
+    if(t>=0 && !reduced)t-=Math.min(.095,Math.max(0,t-.085))*(1-T.MathUtils.smoothstep(t,.18,1))
     uniforms.clock.value=time
     uniforms.age.value=t
     if(running && ready && !busy && Math.floor(t*60)>step){
@@ -336,16 +386,17 @@ export function world(canvas:HTMLCanvasElement){
     payload.position.set(t<-2?aircraft.position.x:-34*(1-fall)**2,80.65*(1-fall*fall),16)
     payload.rotation.z=Math.PI/2*(1-fall)
     direct(t,running)
-    weather(camera,time,t,level)
+    weather(camera,time,t,level,reduced)
     sail(time,t,uniforms.speed.value,uniforms.height.value,running)
     const affected=skyline(t,level)
-    effects(t,level,camera,running)
-    renderer.render(scene,camera)
+    burn(t,level)
+    effects(t,level,camera,running,reduced)
+    composite(scene,camera,t,level,reduced,running)
     return {...renderer.info.render,ready,failed,affected,active,wet,step}
   }
   function prepare(next:number,quiet=false){
     reduced=quiet
-    if(quiet){home();camera.position.multiplyScalar(.83+next*.29);controls.update()}
+    if(quiet){saved.copy(camera.position);target.copy(controls.target);tracking=true;home();camera.position.multiplyScalar(.83+next*.29);controls.update()}
     id++
     level=next
     busy=false

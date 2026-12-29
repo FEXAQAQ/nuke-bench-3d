@@ -1,0 +1,92 @@
+import * as T from 'three'
+import {front,reach,wave} from './districts'
+
+// Fire, smoke and dust are anchored to the same city coordinates as the towers.
+export function aftermath(scene:T.Scene){
+  let seed=817
+  const rand=()=> (seed=seed*16807%2147483647)/2147483647
+  const spots:{x:number,z:number,r:number,k:number,size:number}[]=[]
+  for(let x=-336;x<=336;x+=12)for(let z=-12;z>-330;z-=13){
+    const r=Math.hypot(x,z-16)
+    if(r>340 || rand()>(r<90?.52:.22))continue
+    spots.push({x,z,r,k:rand(),size:5+rand()*9})
+  }
+  const tex=new T.DataTexture(Uint8Array.from({length:65536},()=>rand()*256),256,256,T.RedFormat)
+  tex.minFilter=tex.magFilter=T.LinearFilter
+  tex.wrapS=tex.wrapT=T.RepeatWrapping
+  tex.needsUpdate=true
+  const age={value:0}
+  const mat=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{age,grain:{value:tex}},
+    vertexShader:`
+      varying vec2 v;
+      varying float seed;
+      void main(){
+        v=uv;
+        seed=instanceMatrix[3].x*.1+instanceMatrix[3].z;
+        vec4 p=modelViewMatrix*instanceMatrix[3];
+        p.xy+=position.xy*vec2(instanceMatrix[0].x,instanceMatrix[1].y);
+        gl_Position=projectionMatrix*p;
+      }`,
+    fragmentShader:`
+      uniform sampler2D grain;
+      uniform float age;
+      varying vec2 v;
+      varying float seed;
+      void main(){
+        vec2 q=vec2(v.x*2.-1.,v.y);
+        vec2 coord=(q*vec2(5.,19.)+vec2(seed,-age*5.))/256.;
+        float f=.64*texture2D(grain,coord).r+.36*texture2D(grain,coord*2.34).r;
+        float dist=abs(q.x+.15*sin(seed+q.y*8.+age)+.35*(f-.5));
+        float a=(1.-smoothstep(.04,.76,dist+.28*q.y-.4*(f-.5)))*(1.-smoothstep(.42,1.,q.y));
+        float fire=1.-smoothstep(.02,.3,q.y+dist*.3-f*.18);
+        vec3 c=mix(vec3(.024,.019,.021)*(.2+f*3.),vec3(2.5,.18+.58*fire*f,.008),fire);
+        gl_FragColor=vec4(c,a*(.68+fire*.32));
+      }`
+  })
+  const smoke=new T.InstancedMesh(new T.PlaneGeometry(),mat,spots.length)
+  smoke.frustumCulled=false
+  smoke.renderOrder=-1
+  scene.add(smoke)
+  const fragments=Array.from({length:innerWidth<760?480:1700},()=>{
+    const x=rand()*146-73,z=-10-rand()*32
+    return {x,z,r:Math.hypot(x,z-16),a:rand(),b:rand(),k:rand()}
+  })
+  const debris=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),fragments.length)
+  debris.frustumCulled=false
+  const block=new T.Object3D()
+  fragments.forEach((_,i)=>debris.setColorAt(i,new T.Color([0xcfa987,0x282028,0x70645e,0xe6dacf][i%4])))
+  scene.add(debris)
+  const m=new T.Matrix4()
+  return (t:number,level:number)=>{
+    age.value=t
+    let n=0
+    for(const {x,z,r,k,size} of spots){
+      const u=t-r/front[level]-.2*k
+      if(u<=0 || r>reach[level])continue
+      const height=size*(1.6+k*3)*T.MathUtils.smoothstep(u,0,2.3)
+      smoke.setMatrixAt(n++,m.makeScale(size*1.4,height,1).setPosition(x+2*k,2+height/2,z))
+    }
+    debris.visible=t>0
+    if(t>0){
+      const clock=Math.max(0,t)
+      let count=0
+      for(const {x,z,r,a,b,k} of fragments){
+        const u=clock-r/front[level]-.4*a
+        if(u<=0)continue
+        const flight=Math.min(u,1.3+2.2*b)
+        const h=1.6+Math.max(0,(1.3+2.2*b-flight)*flight*8)
+        const drag=T.MathUtils.smoothstep(clock-r/wave[level],0,1.4)
+        block.position.set(x+(a-.5)*flight*15+x*.18*drag,h,z+(k-.46)*flight*19-drag*12)
+        block.rotation.set(a*flight*7,k*flight*5,b*flight*8)
+        block.scale.set(.24+a,.13+b*.4,.22+k)
+        block.updateMatrix()
+        debris.setMatrixAt(count++,block.matrix)
+      }
+      debris.count=count
+      debris.instanceMatrix.needsUpdate=true
+    }
+    smoke.count=n
+    smoke.instanceMatrix.needsUpdate=true
+  }
+}

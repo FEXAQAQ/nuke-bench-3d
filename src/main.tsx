@@ -20,11 +20,21 @@ function App(){
   function silence(){stopSound.current?.();stopSound.current=null}
   const [mode,set]=useState('idle')
   const [stats,update]=useState({fps:0,ms:0,low:0,tris:0,calls:0,t:0})
-  const [graph,plot]=useState<number[]>([])
+  const [graph,plot]=useState<[number,number][]>([])
   const [invalid,warn]=useState(false)
   const [physics,status]=useState({ready:false,affected:0,active:0,wet:0})
   const engine=useRef<ReturnType<typeof world>|null>(null)
+  const resume=useRef<null|(()=>void)>(null)
   const start=useRef(0)
+  function reset(){
+    silence()
+    start.current=0
+    engine.current?.prepare(0)
+    status({ready:true,affected:0,active:0,wet:0})
+    set('idle')
+    resume.current?.()
+    resume.current=null
+  }
   useEffect(()=>{
     const canvas=document.querySelector('canvas')!
     const error=()=>{silence();start.current=0;set('error')}
@@ -33,7 +43,7 @@ function App(){
     const invalidate=()=>{if(start.current)warn(true)}
     document.addEventListener('visibilitychange',invalidate)
     window.addEventListener('resize',invalidate)
-    let last=0,stamp=0,frames:number[]=[],recent:number[]=[],series:number[]=[]
+    let last=0,stamp=0,frames:number[]=[],recent:number[]=[],series:[number,number][]=[]
     function tick(now:number){
       const age=start.current?(now-start.current)/1000-4:-4
       const info=engine.current!.render(now/1000,Math.min(age,10),!!start.current)
@@ -44,10 +54,10 @@ function App(){
       if(age>=0 && age*1000>=dt)frames.push(dt)
       recent.push(dt)
       last=now
-      if(now-stamp>250 || age>=10){
+      if(now-stamp>250 || age>=10 || (age>=0 && age*1000<dt)){
         status(info)
         const data=metrics(frames.length?frames:recent)
-        if(age>=0)series.push(metrics(recent).fps)
+        if(age>=0)series.push([Math.min(age,10),metrics(recent).fps])
         update({...data,fps:age>=10?data.fps:metrics(recent).fps,ms:age>=10?data.ms:metrics(recent).ms,tris:info.triangles,calls:info.calls,t:age})
         recent=[]
         stamp=now
@@ -58,6 +68,7 @@ function App(){
         if(!frames.length || info.step<570)warn(true)
         plot(series)
         set('done')
+        resume.current=()=>{last=stamp=performance.now();requestAnimationFrame(tick)}
         return
       }
       requestAnimationFrame(tick)
@@ -84,14 +95,14 @@ function App(){
         <button className="primary" disabled={!physics.ready} onClick={()=>{
           engine.current?.prepare(level,quiet)
           if(audio && window.AudioContext){
-            try{stopSound.current=sound()}catch{enable(false)}
+            try{stopSound.current=sound(level)}catch{enable(false)}
           }
           start.current=performance.now()
           warn(false)
           set('run')
         }}>{physics.ready?'▶　開始測試　 /　14 秒':'正在載入物理引擎…'}</button>
         <label><input type="checkbox" checked={audio} onChange={e=>enable(e.target.checked)}/> 爆炸音效　</label>
-        <label><input type="checkbox" checked={quiet} onChange={e=>reduce(e.target.checked)}/> 關閉自動運鏡與震動</label>
+        <label><input type="checkbox" checked={quiet} onChange={e=>reduce(e.target.checked)}/> 減弱閃光、關閉運鏡與震動</label>
         <footer>含強光與震動。高負載可能導致發熱、耗電或分頁關閉。</footer>
       </>}
       {running && <>
@@ -99,14 +110,17 @@ function App(){
         <h2>{stats.t<0?'場景預熱':'效能測試'}　{Math.max(0,(stats.t<0?0:10)-stats.t).toFixed(1)} s</h2>
         <progress value={stats.t<0?stats.t+4:stats.t} max={stats.t<0?4:10}/>
         {invalid&&<p>測試環境已變更，本次成績無效</p>}
-        <button onClick={()=>{silence();start.current=0;set('idle');engine.current?.prepare(0)}}>停止測試</button>
+        <button onClick={reset}>停止測試</button>
       </>}
       {mode==='done'&&<>
         <small>LV.{level+1}　/　{levels[level]}　·　10 SEC</small>
         <h2>{invalid?'環境變更或物理運算延遲，成績無效':'平均 '+stats.fps.toFixed(1)+' FPS'}</h2>
-        <svg viewBox="0 0 320 65"><polyline fill="none" stroke="#63e6ce" strokeWidth="2" points={graph.map((v,i)=>[i*320/Math.max(1,graph.length-1),64-v*60/Math.max(...graph,1)].join(',')).join(' ')}/></svg>
+        <svg viewBox="0 0 320 65" aria-label="十秒 FPS 折線圖">
+          {[0,28/front[level],16/wave[level]].map((sec,i)=><line key={sec} x1={sec*32} x2={sec*32} y1="0" y2="65" stroke={['#fff','#ffad45','#7abfff'][i]} strokeDasharray="3 2"/>)}
+          <polyline fill="none" stroke="#63e6ce" strokeWidth="2" points={graph.map(([t,v])=>[32*t,64-v*60/Math.max(...graph.map(item=>item[1]),1)].join(',')).join(' ')}/>
+        </svg>
         <p>0 s 爆發　·　{(28/front[level]).toFixed(1)} s 建築受衝擊　·　{(16/wave[level]).toFixed(1)} s 浪抵岸</p>
-        <button className="primary" onClick={()=>location.reload()}>返回主畫面</button>
+        <button className="primary" onClick={reset}>返回主畫面</button>
       </>}
       {mode==='physics-error'&&<><h2>物理引擎載入或執行失敗</h2><button onClick={()=>location.reload()}>重新載入</button></>}
       {mode==='error'&&<><h2>無法使用 WebGL 2</h2><p>請確認硬體加速已開啟，或重新載入並選擇較低負載。</p><button onClick={()=>location.reload()}>重新載入</button></>}

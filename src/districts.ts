@@ -20,6 +20,7 @@ export function districts(scene:T.Scene,rand:()=>number){
     towers.push({x,y:1,z,h,w:6+rand()*4,d:6+rand()*5,
       color:palette[Math.floor(rand()*palette.length)],seed:rand(),r:Math.hypot(x,z-16)})
   }
+  const mobile=innerWidth<760
   const mat=new T.MeshStandardMaterial({roughness:.78})
   mat.onBeforeCompile=shader=>{
     const varyings='varying vec3 facade; varying vec3 localNormal; varying float towerHeight;\n'
@@ -31,7 +32,9 @@ export function districts(scene:T.Scene,rand:()=>number){
     `)
     shader.fragmentShader=varyings+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
-      if(abs(localNormal.y)<.97){
+      if(localNormal.y>.97){
+        diffuseColor.rgb=mix(vec3(.66,.195,.076),vec3(.71,.84,.9),smoothstep(8.,18.,towerHeight));
+      }else if(abs(localNormal.y)<.97){
         float office=smoothstep(12.,22.,towerHeight);
         vec2 tile=vec2((facade.x+facade.z)*.68,facade.y*.58);
         vec2 edge=abs(fract(tile)-.5);
@@ -48,12 +51,14 @@ export function districts(scene:T.Scene,rand:()=>number){
   const walls=new T.InstancedMesh(box,mat,towers.length)
   const roofs=new T.InstancedMesh(box,new T.MeshStandardMaterial(),towers.length)
   const crowns=new T.InstancedMesh(box,new T.MeshStandardMaterial(),towers.length)
-  scene.add(crowns)
+  walls.castShadow=walls.receiveShadow=true
+  roofs.receiveShadow=true
+  if(!mobile)scene.add(crowns,roofs)
   const dust=new T.InstancedMesh(new T.IcosahedronGeometry(1),new T.MeshLambertMaterial({
     color:0xbda99a,transparent:true,opacity:.58,depthWrite:false,flatShading:true
   }),towers.length)
   dust.frustumCulled=false
-  scene.add(walls,roofs,dust)
+  scene.add(walls,dust)
   const obj=new T.Object3D(),tint=new T.Color()
   let previous=-2
   return (t:number,level:number)=>{
@@ -74,20 +79,22 @@ export function districts(scene:T.Scene,rand:()=>number){
       obj.updateMatrix()
       walls.setMatrixAt(i,obj.matrix)
       walls.setColorAt(i,tint.setHex(color).multiplyScalar(1-.44*fall))
-      const high=h>18, cap=high?1.6:.5
-      const roof=high?0xe7f6ff:tiles[Math.floor(seed*tiles.length)]
-      obj.translateY(length/2+cap*.46)
-      obj.scale.set(w*(high?.87:1.04),cap,d*(high?.87:1.04))
-      obj.updateMatrix()
-      roofs.setMatrixAt(i,obj.matrix)
-      roofs.setColorAt(i,tint.setHex(roof).multiplyScalar(1-.47*fall))
-      const spire=h>38 && seed>.4
-      const rise=spire?7+seed*5:high?2.6:1
-      obj.translateY((cap+rise)*.49)
-      obj.scale.set(spire?.42:w*.45,rise,spire?.42:d*.42)
-      obj.updateMatrix()
-      crowns.setMatrixAt(i,obj.matrix)
-      crowns.setColorAt(i,tint.setHex(high?color:0xfff0cb).multiplyScalar(1-.45*fall))
+      if(!mobile){
+        const high=h>18, cap=high?1.6:.5
+        const roof=high?0xe7f6ff:tiles[Math.floor(seed*tiles.length)]
+        obj.translateY(length/2+cap*.46)
+        obj.scale.set(w*(high?.87:1.04),cap,d*(high?.87:1.04))
+        obj.updateMatrix()
+        roofs.setMatrixAt(i,obj.matrix)
+        roofs.setColorAt(i,tint.setHex(roof).multiplyScalar(1-.47*fall))
+        const spire=h>38 && seed>.4
+        const rise=spire?7+seed*5:high?2.6:1
+        obj.translateY((cap+rise)*.49)
+        obj.scale.set(spire?.42:w*.45,rise,spire?.42:d*.42)
+        obj.updateMatrix()
+        crowns.setMatrixAt(i,obj.matrix)
+        crowns.setColorAt(i,tint.setHex(high?color:0xfff0cb).multiplyScalar(1-.45*fall))
+      }
       if(age>0 && age<4.5){
         const s=(5+seed*10)*Math.sin(age*Math.PI/4.5)
         obj.position.set(x+age*2,2+age*(1+seed),z)
@@ -96,9 +103,9 @@ export function districts(scene:T.Scene,rand:()=>number){
         dust.setMatrixAt(count++,obj.matrix)
       }
     })
-    dust.count=count
+    dust.count=mobile?Math.min(count,150):count
     walls.instanceColor!.needsUpdate=true
-    roofs.instanceColor!.needsUpdate=crowns.instanceColor!.needsUpdate=true
+    if(!mobile)roofs.instanceColor!.needsUpdate=crowns.instanceColor!.needsUpdate=true
     for(const mesh of [walls,roofs,crowns,dust])mesh.instanceMatrix.needsUpdate=true
     return affected
   }

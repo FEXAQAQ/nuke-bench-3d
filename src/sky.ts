@@ -1,11 +1,11 @@
 import * as T from 'three'
 
 export function daylight(scene:T.Scene){
-  const flash={value:0}
+  const flash={value:0},haze={value:0}
   const elapsed={value:-1},strength={value:1}
   const horizon={value:scene.background}
   const dome=new T.Mesh(new T.SphereGeometry(1450,32,16),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{flash,horizon},
+    side:T.BackSide,depthWrite:false,uniforms:{flash,horizon,haze},
     vertexShader:`
       varying float altitude;
       void main(){
@@ -15,10 +15,10 @@ export function daylight(scene:T.Scene){
     fragmentShader:`
       varying float altitude;
       uniform vec3 horizon;
-      uniform float flash;
+      uniform float flash,haze;
       void main(){
         vec3 upper=mix(vec3(.028,.31,.75),vec3(.026,.033,.08),flash);
-        vec3 sky=mix(horizon,upper,smoothstep(-.03,.34,altitude));
+        vec3 sky=mix(horizon,mix(upper,vec3(.079,.062,.058),haze),smoothstep(-.03,.34,altitude));
         gl_FragColor=vec4(sky,1.);
         #include <colorspace_fragment>
       }`
@@ -29,8 +29,8 @@ export function daylight(scene:T.Scene){
   // Separate seed keeps the benchmark's city and explosion layout unchanged.
   let seed=1241
   const rand=()=> (seed=seed*16807%2147483647)/2147483647
-  const clouds=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.ShaderMaterial({
-    uniforms:{flash,elapsed,strength},
+  const clouds=new T.InstancedMesh(new T.IcosahedronGeometry(1,innerWidth<760?0:1),new T.ShaderMaterial({
+    uniforms:{flash,elapsed,strength,haze},
     vertexShader:`
       uniform float elapsed,strength;
       varying float light;
@@ -56,12 +56,12 @@ export function daylight(scene:T.Scene){
     fragmentShader:`
       varying float light;
       varying float depth;
-      uniform float flash;
+      uniform float flash,haze;
       void main(){
         vec3 c=mix(vec3(.49,.71,.88),vec3(1.,.99,.94),smoothstep(.02,.74,light));
         c=mix(c,vec3(.54,.8,.96),.47*smoothstep(640.,1200.,depth));
         c=mix(c,mix(vec3(1.,.5,.23),vec3(.19,.18,.24),light),flash);
-        gl_FragColor=vec4(c,1.);
+        gl_FragColor=vec4(mix(c,vec3(.115,.086,.08),haze),1.);
         #include <colorspace_fragment>
       }`
   }),192)
@@ -113,11 +113,12 @@ export function daylight(scene:T.Scene){
   vapor.rotation.x=-Math.PI/2
   vapor.position.z=16
   scene.add(vapor)
-  return (camera:T.Camera,time:number,t:number,level:number)=>{
+  return (camera:T.Camera,time:number,t:number,level:number,reduced:boolean)=>{
     dome.position.copy(camera.position)
     elapsed.value=t
+    haze.value=T.MathUtils.smoothstep(t,1.2,6)*(.36+level*.2)
     strength.value=.46+level*.18
-    flash.value=t<0?0:Math.exp(-t*.48)
+    flash.value=t<0?0:Math.exp(-t*.48)*(reduced?.23:1)
     vapor.visible=t>.45 && t<5.5
     if(vapor.visible){
       const r=(t-.4)*(26+level*9)
