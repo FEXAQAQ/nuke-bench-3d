@@ -1,0 +1,98 @@
+import {useEffect,useRef,useState} from 'react'
+import {createRoot} from 'react-dom/client'
+import {world} from './world'
+import './style.css'
+
+function metrics(samples:number[]){
+  const sorted=[...samples].sort((a,b)=>b-a)
+  const mean=(v:number[])=>v.reduce((sum,x)=>sum+x,0)/v.length
+  const ms=mean(samples)
+  return {fps:1000/ms,ms,low:1000/mean(sorted.slice(0,Math.ceil(samples.length*.01)))}
+}
+const levels=['W54','Little Boy','Castle Bravo','Tsar Bomba']
+function App(){
+  const [level,select]=useState(1)
+  const [mode,set]=useState('idle')
+  const [stats,update]=useState({fps:0,ms:0,low:0,tris:0,calls:0,t:0})
+  const [graph,plot]=useState<number[]>([])
+  const [invalid,warn]=useState(false)
+  const engine=useRef<ReturnType<typeof world>|null>(null)
+  const start=useRef(0)
+  useEffect(()=>{
+    const canvas=document.querySelector('canvas')!
+    const error=()=>{start.current=0;set('error')}
+    try{engine.current=world(canvas)}catch{error();return}
+    canvas.addEventListener('webglcontextlost',error)
+    const invalidate=()=>{if(start.current)warn(true)}
+    document.addEventListener('visibilitychange',invalidate)
+    window.addEventListener('resize',invalidate)
+    let last=0,stamp=0,frames:number[]=[],recent:number[]=[],series:number[]=[]
+    function tick(now:number){
+      const age=start.current?(now-start.current)/1000-4:-4
+      const info=engine.current!.render(now/1000,start.current?Math.max(-1,Math.min(age,10)):-4)
+      if(age<0){frames=[];series=[]}
+      const dt=now-last
+      if(age>=0 && age*1000<dt)recent=[]
+      if(age>=0 && age*1000>=dt)frames.push(dt)
+      recent.push(dt)
+      last=now
+      if(now-stamp>250 || age>=10){
+        const data=metrics(frames.length?frames:recent)
+        if(age>=0)series.push(metrics(recent).fps)
+        update({...data,fps:age>=10?data.fps:metrics(recent).fps,ms:age>=10?data.ms:metrics(recent).ms,tris:info.triangles,calls:info.calls,t:age})
+        recent=[]
+        stamp=now
+      }
+      if(age>=10){
+        start.current=0
+        if(!frames.length)warn(true)
+        plot(series)
+        set('done')
+        return
+      }
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  },[])
+  const running=mode==='run'
+  return <>
+    <canvas/>
+    <header><b>◎</b> NUKE BENCH <em>3D</em></header>
+    <aside><strong>{stats.fps.toFixed(1)}</strong> FPS
+      <div>{stats.ms.toFixed(1)} ms　·　1% LOW {stats.low.toFixed(0)}</div>
+      <div>{(stats.tris/1000).toFixed(1)}K TRIS　 {stats.calls} CALLS</div>
+    </aside>
+    {mode==='idle' && <button className="reset" onClick={()=>engine.current?.home()}>↺　重設視角</button>}
+    <section>
+      {mode==='idle' && <>
+        <small>01　/　COASTAL CITY</small>
+        <h1>沿海城市壓力測試</h1>
+        <p>拖曳旋轉 · 滾輪或雙指縮放</p>
+        <nav>{levels.map((name,i)=><button key={name} aria-pressed={level===i} onClick={()=>select(i)}>LV.{i+1}<span>{name}</span></button>)}</nav>
+        <button className="primary" onClick={()=>{
+          engine.current?.prepare(level)
+          start.current=performance.now()
+          warn(false)
+          set('run')
+        }}>▶　開始測試　 /　14 秒</button>
+        <footer>含爆炸特效。高負載可能導致發熱、耗電或分頁關閉。</footer>
+      </>}
+      {running && <>
+        <small>LV.{level+1}　/　{levels[level]}</small>
+        <h2>{stats.t<0?'場景預熱':'效能測試'}　{Math.max(0,(stats.t<0?0:10)-stats.t).toFixed(1)} s</h2>
+        <progress value={stats.t<0?stats.t+4:stats.t} max={stats.t<0?4:10}/>
+        {invalid&&<p>測試環境已變更，本次成績無效</p>}
+        <button onClick={()=>{start.current=0;set('idle');engine.current?.prepare(0)}}>停止測試</button>
+      </>}
+      {mode==='done'&&<>
+        <small>LV.{level+1}　/　{levels[level]}　·　10 SEC</small>
+        <h2>{invalid?'測試中斷或環境變更，成績無效':'平均 '+stats.fps.toFixed(1)+' FPS'}</h2>
+        <svg viewBox="0 0 320 65"><polyline fill="none" stroke="#63e6ce" strokeWidth="2" points={graph.map((v,i)=>[i*320/Math.max(1,graph.length-1),64-v*60/Math.max(...graph,1)].join(',')).join(' ')}/></svg>
+        <p>0 s　爆發　　　 2.7 s　浪抵岸　　　 10 s</p>
+        <button className="primary" onClick={()=>location.reload()}>返回主畫面</button>
+      </>}
+      {mode==='error'&&<><h2>無法使用 WebGL 2</h2><p>請確認硬體加速已開啟，或重新載入並選擇較低負載。</p><button onClick={()=>location.reload()}>重新載入</button></>}
+    </section>
+  </>
+}
+createRoot(document.getElementById('root')!).render(<App/>)
