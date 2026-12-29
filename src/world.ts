@@ -9,7 +9,7 @@ export function world(canvas:HTMLCanvasElement){
   const renderer = new T.WebGLRenderer({canvas,antialias:true})
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(45,1,.5,1600)
   scene.background = new T.Color(0x94cae7)
-  scene.fog = new T.FogExp2(0xa7cee4,.00235)
+  scene.fog = new T.FogExp2(0xa7cee4,.00138)
   const controls = new OrbitControls(camera,canvas)
   controls.enablePan=false
   controls.maxPolarAngle=1.46
@@ -41,9 +41,6 @@ export function world(canvas:HTMLCanvasElement){
     if(!batches.has(g)) batches.set(g,[])
     batches.get(g)!.push([new T.Matrix4().makeScale(w,h,d).setPosition(x,y,z),new T.Color(color)])
   }
-  for(let i=0;i<54;i++){
-    add(random()*980-490,0,-435-random()*58,34,16+random()*38,32,0x538886,rock)
-  }
   add(0,-2,-31,160,6,62,0xeac78e)
   add(0,.6,-32,160,1.4,60,0x84bc86)
   add(0,1.3,-5,160,.1,4,0x485768)
@@ -69,6 +66,8 @@ export function world(canvas:HTMLCanvasElement){
         for(let j=y-height/2+.85;j<y+height/2-.3;j+=1.55){
           add(a,j,z+3,4,.64,.08,0x32536b)
           add(a+2.5,j,z,.08,.64,5,0x35516a)
+          add(a,j,z-3,4,.64,.08,0x32536b)
+          add(a-2.5,j,z,.08,.64,5,0x35516a)
         }
         for(let index=first;index<list.length;index++){
           parts.push({index,local:new T.Matrix4().makeTranslation(-a,-y,-z).multiply(list[index][0]),body:blocks.length})
@@ -90,14 +89,73 @@ export function world(canvas:HTMLCanvasElement){
     model.position.set(23,1.4,13)
     scene.add(model)
   })
-  add(0,-2,-190,990,6,379.8,0x596878)
-  for(let z=-18;z>-365;z-=13){
+  // A continuous green belt hides the rectangular edge of the city.
+  const hill=new T.IcosahedronGeometry(1)
+  const leaves=[0x16684a,0x24844e,0x469c4c,0x84b644]
+  // Fold a continuous strip around the three inland sides of the street grid.
+  const ridge=new T.PlaneGeometry(1,1,156,14)
+  const pos=ridge.attributes.position
+  const colors=new T.BufferAttribute(new Float32Array(pos.count*3),3)
+  const shade=new T.Color()
+  for(let i=0;i<pos.count;i++){
+    const u=(i%157-78)/44, v=Math.floor(i/157)/14
+    const edge=Math.max(0,Math.abs(u)-1)
+    const inland=1+v*.62
+    const x=T.MathUtils.clamp(u,-1,1)*490*inland
+    const z=(-374+edge*500)*inland
+    const relief=56+20*Math.sin(u*23+v*8)+18*Math.sin(u*9-v*7)+random()*21
+    const y=Math.sin(Math.PI*v)**.85*relief*T.MathUtils.smoothstep(-z,0,150)-3
+    pos.setXYZ(i,x+random()*7,y,z+random()*7)
+    shade.setHex(0x37874d).lerp(new T.Color(0x497da2),v).multiplyScalar(.75+random()*.38)
+    colors.setXYZ(i,shade.r,shade.g,shade.b)
+  }
+  ridge.setAttribute('color',colors)
+  scene.add(new T.Mesh(ridge,new T.MeshStandardMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide})))
+  add(0,-2,-190,990,6,379.8,0x85ae55)
+  for(let z=-18.5;z>-376;z-=13){
     const split=z>-60
     for(const sign of [-1,1])add(sign*(split?286:245),1.04,z,split?409:490,.06,1.7,0x354657)
   }
   for(let x=-474;x<=474;x+=12){
     const gap=Math.abs(x)<84?60:0
-    add(x,1.04,-186-gap/2,1.7,.06,372-gap,0x354657)
+    add(x,1.05,-189-gap/2,1.7,.06,364-gap,0x354657)
+  }
+  // Continue the waterfront boulevard, promenade and tree line on both sides.
+  for(const side of [-1,1]){
+    add(side*287.5,1.06,-4.9,415,.15,3.7,0x394e5a)
+    add(side*287.5,1.09,-1.5,415,.21,3,0xffda8d)
+    for(let x=81;x<494;x+=5){
+      add(side*x,1.16,-5,2.6,.03,.14,0xfff8c4)
+      add(side*x,2,-2.3,.32,2,.32,0x734532)
+      add(side*x,3.15,-2.3,1.7,2,1.6,leaves[Math.floor(random()*4)],hill)
+    }
+    for(const port of [118,310,424]){
+      const center=side*port
+      add(center,.35,8,44,1.65,17,0xb69772)
+      add(center,1.2,16,44,.2,.8,0xffca42)
+      for(let j=-18;j<=18;j+=4){
+        for(let k=0;k<3;k++){
+          const height=1.45*(1+Math.floor(random()*2))
+          add(center+j,1.2+height/2,3+k*2.1,3.8,height,1.85,[0xd94a2c,0xf39f22,0x1b7089,0xf6e8bc][Math.floor(random()*4)])
+        }
+      }
+      for(const dx of [-13,13]){
+        for(const leg of [-1,1])add(center+dx+leg*1.8,6,12,.7,10,2,0xf37726)
+        add(center+dx,11,16,1.2,1,19,0xffa21c)
+        add(center+dx,10,12,5,1.7,3,0xe85424)
+        add(center+dx,8,23,.13,6,.13,0x21304a)
+      }
+    }
+  }
+  for(let x=-480;x<=480;x+=12)for(let z=-12;z>=-366;z-=13){
+    if(Math.abs(x)<84 && z>-60)continue
+    const park=Math.abs(x/12+Math.floor(-z/78)*3)%11===3 && (-z-12)%78<26
+    if(park){
+      for(const dx of [-4,4])for(const dz of [-4,4])
+        add(x+dx,3,z+dz,2.4,3.8,2.4,leaves[Math.floor(random()*4)],hill)
+    }else if(z>-160 && x%24===0){
+      add(x+4.6,2.5,z+4.9,1.45,2.45,1.55,leaves[Math.floor(random()*4)],hill)
+    }
   }
   const skyline=districts(scene,random)
   let buildings!:T.InstancedMesh
@@ -167,7 +225,7 @@ export function world(canvas:HTMLCanvasElement){
         vec3 n=normalize(cross(dFdx(p),dFdy(p)));
         vec3 c=mix(vec3(.025,.33,.58),vec3(.06,.79,.8),exp(-abs(p.z)*.065)+crest*.6);
         c+=.23*n.z+.16*n.x;
-        c=mix(c,vec3(.95,1.,1.),max(smoothstep(.6,.98,crest),.55*step(abs(p.z),.6)*step(abs(p.x),80.)));
+        c=mix(c,vec3(.95,1.,1.),max(smoothstep(.6,.98,crest),.55*step(abs(p.z),.6)*step(abs(p.x),495.)));
         c*=vec3(.45,.72,.86);
         if(age>=0.){
           vec2 ray=normalize(cameraPosition.xz-vec2(0.,16.));
@@ -180,7 +238,7 @@ export function world(canvas:HTMLCanvasElement){
       }`
   })
   function water(level:number){
-    const n=(innerWidth<760?[80,104,128,150]:[180,260,350,460])[level]
+    const n=(innerWidth<760?[80,104,128,150]:[180,260,350,408])[level]
     const grid=new T.PlaneGeometry(480,480,n,n).rotateX(-Math.PI/2)
     // Concentrate vertices near the coast while keeping the distant horizon.
     const pos=grid.attributes.position
@@ -221,7 +279,7 @@ export function world(canvas:HTMLCanvasElement){
       controls.update()
       tracking=false
     }
-    fog.density=.00235-(reduced?0:.0012*T.MathUtils.smoothstep(t,1,6)*magnification[level]/3.8)
+    fog.density=.00138-(reduced?0:.00052*T.MathUtils.smoothstep(t,1,6)*magnification[level]/3.8)
     const impact=t<0?0:Math.exp(-t*.48)
     ambient.intensity=1.48-impact*1.16
     sun.intensity=2.3-impact*1.99
