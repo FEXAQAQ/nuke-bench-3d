@@ -1,6 +1,6 @@
 # NUKE BENCH 3D
 
-[開發計畫](3d.md) 第一階段原型。使用 Node.js 24、React、TypeScript、Three.js WebGL 2。
+[開發計畫](3d.md) 第二階段原型。使用 Node.js 24、React、TypeScript、Three.js WebGL 2、Rapier WASM。
 
 ## 本機開發
 
@@ -23,4 +23,10 @@ npm.cmd run dev -- --host 127.0.0.1 --port 5180
 
 可直接編輯 assets/lighthouse.blend，將 glTF Binary 匯出到 public/lighthouse.glb。assets/lighthouse.py 是產生原始模型的腳本，再執行會覆寫兩個檔案。
 
-後續項目包含 WebGPU、Rapier 剛體破壞、空投動畫、展示台、音效及跨裝置校準。
+飛機使用 assets/flyover.blend，對應 public/flyover.glb。assets/flyover.py 可重新產生這兩個檔案。四級暫時共用一種原創機型。
+
+## 物理運算
+
+飛機進場與投放佔用前 4 秒預熱。Web Worker 使用每秒 60 步的固定時間間隔處理樓層及車輛碰撞。「衝擊」代表已轉為動態剛體的物件數，「湧浪」代表這些物件中已受第二次推移的數量。結算時若物理進度未達 9.5 秒，成績會標示無效。水面使用著色器，水流推移為簡化動畫規則。
+
+後續項目包含 WebGPU、細碎建材、機型分級、展示台、音效及跨裝置校準。

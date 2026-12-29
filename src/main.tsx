@@ -16,6 +16,7 @@ function App(){
   const [stats,update]=useState({fps:0,ms:0,low:0,tris:0,calls:0,t:0})
   const [graph,plot]=useState<number[]>([])
   const [invalid,warn]=useState(false)
+  const [physics,status]=useState({ready:false,active:0,wet:0})
   const engine=useRef<ReturnType<typeof world>|null>(null)
   const start=useRef(0)
   useEffect(()=>{
@@ -29,7 +30,8 @@ function App(){
     let last=0,stamp=0,frames:number[]=[],recent:number[]=[],series:number[]=[]
     function tick(now:number){
       const age=start.current?(now-start.current)/1000-4:-4
-      const info=engine.current!.render(now/1000,start.current?Math.max(-1,Math.min(age,10)):-4)
+      const info=engine.current!.render(now/1000,Math.min(age,10),!!start.current)
+      if(info.failed){set('physics-error');return}
       if(age<0){frames=[];series=[]}
       const dt=now-last
       if(age>=0 && age*1000<dt)recent=[]
@@ -37,6 +39,7 @@ function App(){
       recent.push(dt)
       last=now
       if(now-stamp>250 || age>=10){
+        status(info)
         const data=metrics(frames.length?frames:recent)
         if(age>=0)series.push(metrics(recent).fps)
         update({...data,fps:age>=10?data.fps:metrics(recent).fps,ms:age>=10?data.ms:metrics(recent).ms,tris:info.triangles,calls:info.calls,t:age})
@@ -45,7 +48,7 @@ function App(){
       }
       if(age>=10){
         start.current=0
-        if(!frames.length)warn(true)
+        if(!frames.length || info.step<570)warn(true)
         plot(series)
         set('done')
         return
@@ -61,6 +64,7 @@ function App(){
     <aside><strong>{stats.fps.toFixed(1)}</strong> FPS
       <div>{stats.ms.toFixed(1)} ms　·　1% LOW {stats.low.toFixed(0)}</div>
       <div>{(stats.tris/1000).toFixed(1)}K TRIS　 {stats.calls} CALLS</div>
+      {physics.active>0 && <div>衝擊 {physics.active}　湧浪 {physics.wet}</div>}
     </aside>
     {mode==='idle' && <button className="reset" onClick={()=>engine.current?.home()}>↺　重設視角</button>}
     <section>
@@ -69,12 +73,12 @@ function App(){
         <h1>沿海城市壓力測試</h1>
         <p>拖曳旋轉 · 滾輪或雙指縮放</p>
         <nav>{levels.map((name,i)=><button key={name} aria-pressed={level===i} onClick={()=>select(i)}>LV.{i+1}<span>{name}</span></button>)}</nav>
-        <button className="primary" onClick={()=>{
+        <button className="primary" disabled={!physics.ready} onClick={()=>{
           engine.current?.prepare(level)
           start.current=performance.now()
           warn(false)
           set('run')
-        }}>▶　開始測試　 /　14 秒</button>
+        }}>{physics.ready?'▶　開始測試　 /　14 秒':'正在載入物理引擎…'}</button>
         <footer>含爆炸特效。高負載可能導致發熱、耗電或分頁關閉。</footer>
       </>}
       {running && <>
@@ -86,11 +90,12 @@ function App(){
       </>}
       {mode==='done'&&<>
         <small>LV.{level+1}　/　{levels[level]}　·　10 SEC</small>
-        <h2>{invalid?'測試中斷或環境變更，成績無效':'平均 '+stats.fps.toFixed(1)+' FPS'}</h2>
+        <h2>{invalid?'環境變更或物理運算延遲，成績無效':'平均 '+stats.fps.toFixed(1)+' FPS'}</h2>
         <svg viewBox="0 0 320 65"><polyline fill="none" stroke="#63e6ce" strokeWidth="2" points={graph.map((v,i)=>[i*320/Math.max(1,graph.length-1),64-v*60/Math.max(...graph,1)].join(',')).join(' ')}/></svg>
-        <p>0 s　爆發　　　 2.7 s　浪抵岸　　　 10 s</p>
+        <p>0 s 爆發　·　1 s 建築受衝擊　·　2.7 s 浪抵岸</p>
         <button className="primary" onClick={()=>location.reload()}>返回主畫面</button>
       </>}
+      {mode==='physics-error'&&<><h2>物理引擎載入或執行失敗</h2><button onClick={()=>location.reload()}>重新載入</button></>}
       {mode==='error'&&<><h2>無法使用 WebGL 2</h2><p>請確認硬體加速已開啟，或重新載入並選擇較低負載。</p><button onClick={()=>location.reload()}>重新載入</button></>}
     </section>
   </>

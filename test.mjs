@@ -1,18 +1,31 @@
 import {chromium} from 'playwright-core'
+import assert from 'node:assert/strict'
 const browser=await chromium.launch({channel:'msedge',args:['--enable-unsafe-swiftshader']})
 try{
  const page=await browser.newPage({viewport:{width:960,height:640}})
- page.on('pageerror',console.error)
+ const errors=[]
+ page.on('pageerror',error=>{errors.push(error);console.error(error)})
  page.on('console',msg=>{if(msg.type()==='error')console.error(msg.text())})
  await page.goto('http://127.0.0.1:5180',{waitUntil:'networkidle'})
  await page.screenshot({path:'test-city.png'})
  await page.locator('.primary').click()
- await page.waitForTimeout(6800)
+ await page.waitForTimeout(2450)
+ await page.screenshot({path:'test-flight.png'})
+ await page.waitForTimeout(4250)
  await page.screenshot({path:'test-wave.png'})
+ await page.waitForTimeout(4700)
+ await page.screenshot({path:'test-debris.png'})
  await page.getByText('返回主畫面').waitFor()
+ assert.match(await page.locator('aside').innerText(),/衝擊 [1-9]\d*\s+湧浪 [1-9]/)
+ assert.deepEqual(errors,[])
  console.log(await page.locator('body').innerText())
  await page.getByText('返回主畫面').click()
  await page.setViewportSize({width:390,height:844})
  await page.waitForTimeout(1200)
  await page.screenshot({path:'test-mobile.png'})
+ await page.getByText('Tsar Bomba').click()
+ await page.locator('.primary').click()
+ await page.getByText('停止測試').click()
+ await page.getByText('沿海城市壓力測試').waitFor()
+ assert.deepEqual(errors,[])
 }finally{await browser.close()}

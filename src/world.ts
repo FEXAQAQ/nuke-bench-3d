@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import type { Block } from './physics.worker'
 
 export function world(canvas:HTMLCanvasElement){
   const renderer = new T.WebGLRenderer({canvas,antialias:true})
@@ -44,18 +45,32 @@ export function world(canvas:HTMLCanvasElement){
   add(0,.6,-32,160,1.4,60,0x84bc86)
   add(0,1.3,-5,160,.1,4,0x485768)
   for(let x=-78;x<80;x+=4) add(x,1.37,-5,2,.02,.12,0xffedbe)
+  const blocks:Block[]=[]
+  const parts:{index:number,local:T.Matrix4,body:number}[]=[]
   for(let x=-72;x<=72;x+=9){
     add(x,1.32,-32,2.5,.08,50,0x586571)
     for(let z=-12;z>-55;z-=9){
       if(x===-18 && z===-12)continue
       const a=x+4.5,h=2+random()**2*(Math.abs(a)<21?23:11)
       add(a,1.34,z,6.3,.14,8.4,0xc6c8b8)
-      add(a,1.4+h/2,z,5,h,6,[0xffedd5,0x9eb9ca,0xe2ac83,0xdde6e7,0x7098ad][Math.floor(random()*5)])
-      add(a,h+1.5,z,5.2,.25,6.2,0xfff5db)
-      add(a,h+1.9,z,2,.7,2,0x81929d)
-      for(let j=2.4;j<h+1;j+=1.55){
-        add(a,j,z+3,4,.64,.08,0x32536b)
-        add(a+2.5,j,z,.08,.64,5,0x35516a)
+      const color=[0xffedd5,0x9eb9ca,0xe2ac83,0xdde6e7,0x7098ad][Math.floor(random()*5)]
+      const floors=Math.ceil(h/3.5),height=h/floors
+      for(let f=0;f<floors;f++){
+        const list=batches.get(cube)!,first=list.length
+        const y=1.41+(f+.5)*height
+        add(a,y,z,5,height,6,color)
+        if(f===floors-1){
+          add(a,h+1.5,z,5.2,.25,6.2,0xfff5db)
+          add(a,h+1.9,z,2,.7,2,0x81929d)
+        }
+        for(let j=y-height/2+.85;j<y+height/2-.3;j+=1.55){
+          add(a,j,z+3,4,.64,.08,0x32536b)
+          add(a+2.5,j,z,.08,.64,5,0x35516a)
+        }
+        for(let index=first;index<list.length;index++){
+          parts.push({index,local:new T.Matrix4().makeTranslation(-a,-y,-z).multiply(list[index][0]),body:blocks.length})
+        }
+        blocks.push({x:a,y,z,w:5,h:height,d:6})
       }
     }
     for(const a of [x+2,x+6]){
@@ -72,22 +87,48 @@ export function world(canvas:HTMLCanvasElement){
     model.position.set(23,1.4,13)
     scene.add(model)
   })
+  let buildings!:T.InstancedMesh
   for(const [geometry,list] of batches){
     const mesh=new T.InstancedMesh(geometry,new T.MeshStandardMaterial({flatShading:true}),list.length)
     list.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
     scene.add(mesh)
+    if(geometry===cube)buildings=mesh
   }
   const cars=Array.from({length:14},(_,i)=>{
     const car=new T.Group()
     for(const [w,h,y,c] of [[1.65,.46,1.68,[0xef4927,0xffbf26,0xffffff][i%3]],[.9,.35,2,0x244566]]){
       const part=new T.Mesh(cube,new T.MeshStandardMaterial({color:c}))
       part.scale.set(w,h,.8)
-      part.position.set(0,y,i%2?-4:-6)
+      part.position.set(0,y-1.7,0)
       car.add(part)
     }
     scene.add(car)
     return car
   })
+  const carStart=blocks.length
+  cars.forEach((_,i)=>blocks.push({x:((i*31+24)%150-75)*(i%2?1:-1),y:1.7,z:i%2?-4:-6,w:1.65,h:.6,d:.8,car:true}))
+  const transforms=blocks.map(()=>new T.Matrix4())
+  const worker=new Worker(new URL('./physics.worker.ts',import.meta.url),{type:'module'})
+  let id=0,level=0,busy=false,ready=false,failed=false,active=0,wet=0,step=0
+  const tmp=new T.Matrix4()
+  worker.onerror=()=>{failed=true}
+  worker.onmessage=({data})=>{
+    if(data.ready){ready=true;return}
+    if(data.id!==id)return
+    busy=false
+    active=data.active
+    wet=data.wet
+    step=data.step
+    const poses:Float32Array=data.poses
+    transforms.forEach((matrix,i)=>{
+      dummy.position.fromArray(poses,i*7)
+      dummy.quaternion.fromArray(poses,i*7+3)
+      matrix.compose(dummy.position,dummy.quaternion,unit)
+    })
+    for(const p of parts)buildings.setMatrixAt(p.index,tmp.multiplyMatrices(transforms[p.body],p.local))
+    buildings.instanceMatrix.needsUpdate=true
+  }
+  const unit=new T.Vector3(1,1,1)
   const uniforms={clock:{value:0},age:{value:-1},height:{value:6}}
   const material=new T.ShaderMaterial({
     uniforms,side:T.DoubleSide,
@@ -130,6 +171,20 @@ export function world(canvas:HTMLCanvasElement){
   ring.rotation.x=-Math.PI/2
   ring.position.set(0,.24,16)
   scene.add(ring)
+  const aircraft=new T.Group()
+  new GLTFLoader().load('/flyover.glb',({scene:model})=>aircraft.add(model))
+  const payload=new T.Group()
+  const shell=new T.Mesh(new T.CapsuleGeometry(.52,1.6,4,8),new T.MeshStandardMaterial({color:0x394858}))
+  payload.add(shell)
+  const orange=new T.MeshStandardMaterial({color:0xff7925})
+  for(const turn of [0,Math.PI/2]){
+    const fin=new T.Mesh(cube,orange)
+    fin.scale.set(1.55,.62,.1)
+    fin.position.y=1
+    fin.rotation.y=turn
+    payload.add(fin)
+  }
+  scene.add(aircraft,payload)
   const cloud=new T.InstancedMesh(rock,new T.MeshBasicMaterial(),2000)
   cloud.frustumCulled=false
   scene.add(cloud)
@@ -138,12 +193,32 @@ export function world(canvas:HTMLCanvasElement){
     return [random()*Math.PI*2,random(),random(),random()]
   })
   const dummy=new T.Object3D()
-  function render(time:number,t:number){
+  function render(time:number,t:number,running:boolean){
     uniforms.clock.value=time
     uniforms.age.value=t
-    cars.forEach((car,i)=>car.position.x=((i*31+time*6)%150-75)*(i%2?1:-1))
+    if(running && ready && !busy && Math.floor(t*60)>step){
+      busy=true
+      worker.postMessage({id,time:t,level,blocks:step<0?blocks:undefined})
+    }
+    cars.forEach((car,i)=>{
+      const b=blocks[carStart+i]
+      if(running && t>=0 && step>=0)transforms[carStart+i].decompose(car.position,car.quaternion,car.scale)
+      else{
+        car.rotation.set(0,0,0)
+        car.position.set(((i*31+(running?t+4:time)*6)%150-75)*(i%2?1:-1),b.y,b.z)
+      }
+    })
     ring.visible=t<0
-    cloud.visible=t>=0 || t===-1
+    ring.scale.setScalar(running?1+Math.min(1,-t/2)*1.1:1)
+    ring.material.color.setHex(running?0xff5029:0xffffff)
+    aircraft.visible=running && t<1
+    aircraft.position.set(18*(t+2)-12,17+Math.max(0,t+1)**2*6,16)
+    aircraft.rotation.z=.35*Math.max(0,t+1)
+    payload.visible=running && t<0
+    const fall=Math.max(0,t+2)/2
+    payload.position.set(t<-2?aircraft.position.x:-12*(1-fall)**2,15.65*(1-fall*fall),16)
+    payload.rotation.z=Math.PI/2*(1-fall)
+    cloud.visible=running
     cloud.scale.setScalar(t>=0?1:0)
     if(t>=0)for(let i=0;i<cloud.count;i++){
       const [a,b,c,e]=dots[i], steam=i%6===5, cap=i%3!==0
@@ -158,9 +233,21 @@ export function world(canvas:HTMLCanvasElement){
     }
     if(t>=0)cloud.instanceMatrix.needsUpdate=true
     renderer.render(scene,camera)
-    return renderer.info.render
+    return {...renderer.info.render,ready,failed,active,wet,step}
   }
-  function prepare(level:number){
+  function prepare(next:number){
+    id++
+    level=next
+    busy=false
+    step=-1
+    active=wet=0
+    const list=batches.get(cube)!
+    for(const p of parts)buildings.setMatrixAt(p.index,list[p.index][0])
+    buildings.instanceMatrix.needsUpdate=true
+    if(ready){
+      busy=true
+      worker.postMessage({id,time:0,level,blocks})
+    }
     ocean.geometry.dispose()
     ocean.geometry=water(level)
     uniforms.height.value=[6.5,10.5,16,24][level]
