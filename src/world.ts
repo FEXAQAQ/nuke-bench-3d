@@ -2,20 +2,21 @@ import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Block } from './physics.worker'
+import { eruption } from './eruption'
 
 export function world(canvas:HTMLCanvasElement){
   const renderer = new T.WebGLRenderer({canvas,antialias:true})
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(45,1,.5,600)
-  scene.background = new T.Color(0xa0def5)
-  scene.fog = new T.FogExp2(0xc5eaf3,.0058)
+  scene.background = new T.Color(0x94cae7)
+  scene.fog = new T.FogExp2(0xa7cee4,.0054)
   const controls = new OrbitControls(camera,canvas)
   controls.enablePan=false
   controls.maxPolarAngle=1.46
   controls.minDistance=38
-  controls.maxDistance=160
+  controls.maxDistance=280
   function home(){
-    controls.target.set(0,4,3)
-    camera.position.set(39,33,64).multiplyScalar(innerWidth<innerHeight?1.45:1)
+    controls.target.set(0,10,3)
+    camera.position.set(44,24,63).multiplyScalar(innerWidth<innerHeight?1.45:1)
     controls.update()
   }
   function resize(){
@@ -29,7 +30,8 @@ export function world(canvas:HTMLCanvasElement){
   window.addEventListener('resize',resize)
   const sun=new T.DirectionalLight(0xffebca,2.3)
   sun.position.set(-45,65,25)
-  scene.add(sun,new T.HemisphereLight(0xfffaff,0x99bbdd,1.85))
+  const ambient=new T.HemisphereLight(0xfffaff,0x99bbdd,1.48)
+  scene.add(sun,ambient)
   let seed=875
   const random=()=> (seed=seed*16807%2147483647)/2147483647
   const cube=new T.BoxGeometry(), rock=new T.DodecahedronGeometry()
@@ -39,7 +41,7 @@ export function world(canvas:HTMLCanvasElement){
     batches.get(g)!.push([new T.Matrix4().makeScale(w,h,d).setPosition(x,y,z),new T.Color(color)])
   }
   for(let i=0;i<54;i++){
-    add(random()*300-150,0,-74-random()*58,20,7+random()*23,21,0x538886,rock)
+    add(random()*540-270,0,-178-random()*58,34,16+random()*38,32,0x538886,rock)
   }
   add(0,-2,-31,160,6,62,0xeac78e)
   add(0,.6,-32,160,1.4,60,0x84bc86)
@@ -87,6 +89,28 @@ export function world(canvas:HTMLCanvasElement){
     model.position.set(23,1.4,13)
     scene.add(model)
   })
+  // Distant districts stay static and share the city's instanced draw call.
+  add(0,-2,-90,540,6,179.8,0x596878)
+  const glass=[0x23435e,0x2d6380,0x608696,0x435d79,0x396080]
+  for(let x=-252;x<=252;x+=12)for(let z=-12;z>=-162;z-=13){
+    if(Math.abs(x)<84 && z>-60)continue
+    const cluster=Math.pow(.5+.5*Math.cos((x+67)*.061),3)
+    const h=5+(9+cluster*39)*random()**1.45
+    const w=5+random()*5, facade=glass[Math.floor(random()*glass.length)]
+    add(x,h/2+1,z,w,h,8,facade)
+    add(x,h+1,z,w+.2,.5,8.2,0xb7c5cb)
+    add(x,h+2,z,w*.66,2,6,facade)
+    if(h>27){
+      add(x,h+5,z,.24,8,.24,0x273a51)
+      add(x,h+9,z,.44,.58,.44,0xff5322)
+    }
+    for(let j=2;j<h;j+=innerWidth<760?6:2.5){
+      const shade=random()<.12?0xffd38b:0x92c3db
+      add(x,j,z+4,w*.94,.46,.1,shade)
+      add(x+w/2,j,z,.1,.46,7.8,shade)
+    }
+    if(innerWidth>=760)for(const side of [-1,1])add(x+side*w*.46,h/2+1,z+4,.32,h,.36,0xc0ced0)
+  }
   let buildings!:T.InstancedMesh
   for(const [geometry,list] of batches){
     const mesh=new T.InstancedMesh(geometry,new T.MeshStandardMaterial({flatShading:true}),list.length)
@@ -146,6 +170,7 @@ export function world(canvas:HTMLCanvasElement){
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
+      uniform float age,clock;
       varying float crest;
       varying vec3 p;
       void main(){
@@ -153,11 +178,19 @@ export function world(canvas:HTMLCanvasElement){
         vec3 c=mix(vec3(.025,.33,.58),vec3(.06,.79,.8),exp(-abs(p.z)*.065)+crest*.6);
         c+=.23*n.z+.16*n.x;
         c=mix(c,vec3(.95,1.,1.),max(smoothstep(.6,.98,crest),.55*step(abs(p.z),.6)*step(abs(p.x),80.)));
+        c*=vec3(.45,.72,.86);
+        if(age>=0.){
+          vec2 ray=normalize(cameraPosition.xz-vec2(0.,16.));
+          vec2 delta=p.xz-vec2(0.,16.);
+          float stripe=abs(dot(delta,vec2(ray.y,-ray.x))+sin(p.z*3.+clock)*1.6);
+          c*=.52+.48*smoothstep(1.,9.,age);
+          c+=vec3(1.,.39,.07)*exp(-stripe*.12-length(delta)*.023-age*.29)*2.6;
+        }
         gl_FragColor=vec4(mix(c,vec3(.63,.87,.96),smoothstep(105.,250.,length(p))),1.);
       }`
   })
   function water(level:number){
-    const n=(innerWidth<760?[96,136,176,210]:[180,260,350,460])[level]
+    const n=(innerWidth<760?[80,104,128,150]:[180,260,350,460])[level]
     const grid=new T.PlaneGeometry(480,480,n,n).rotateX(-Math.PI/2)
     // Concentrate vertices near the coast while keeping the distant horizon.
     const pos=grid.attributes.position
@@ -185,13 +218,43 @@ export function world(canvas:HTMLCanvasElement){
     payload.add(fin)
   }
   scene.add(aircraft,payload)
-  const cloud=new T.InstancedMesh(rock,new T.MeshBasicMaterial(),2000)
-  cloud.frustumCulled=false
-  scene.add(cloud)
-  const dots=Array.from({length:2000},(_,i)=>{
-    cloud.setColorAt(i,new T.Color([0xff6821,0xffb321,0xffe288,0x514652,0x83665b,0xfffafa][i%6]))
-    return [random()*Math.PI*2,random(),random(),random()]
-  })
+  const effects=eruption(scene,random)
+  const sky=scene.background as T.Color
+  const fog=scene.fog
+  const saved=new T.Vector3(),target=new T.Vector3()
+  let reduced=false,tracking=false
+  function direct(t:number,running:boolean){
+    if(!running && tracking){
+      controls.enabled=true
+      camera.position.copy(saved)
+      controls.target.copy(target)
+      controls.update()
+      tracking=false
+    }
+    const impact=t<0?0:Math.exp(-t*.48)
+    ambient.intensity=1.48-impact*1.16
+    sun.intensity=2.3-impact*1.99
+    sky.setHex(0x94cae7).lerp(new T.Color(0x2f2439),impact)
+    fog.color.setHex(0xa7cee4).lerp(new T.Color(0x71434a),impact)
+    if(!running || reduced)return
+    if(!tracking){
+      tracking=true
+      saved.copy(camera.position)
+      target.copy(controls.target)
+      controls.enabled=false
+    }
+    const smooth=T.MathUtils.smoothstep
+    const intro=smooth(t,-4,-2)
+    const dive=smooth(t,-1.8,0)
+    const pull=1-Math.exp(-Math.max(0,t)*.65)
+    const wide=innerWidth<innerHeight?1.5:1
+    const distance=(54-19*dive+(36+level*10)*pull+(11+level*4)*smooth(t,2,6))*wide
+    const angle=.51+Math.max(0,t)*.042
+    const shake=t<0?0:Math.exp(-t*2.3)
+    camera.position.set(Math.sin(angle)*distance,20-11*dive+pull*26+shake*Math.cos(53*t),16+Math.cos(angle)*distance).lerp(saved,1-intro)
+    controls.target.set(0,13-9*dive+pull*(16+level*5)+6*smooth(t,2,6)+shake*Math.sin(68*t),16).lerp(target,1-intro)
+    camera.lookAt(controls.target)
+  }
   const dummy=new T.Object3D()
   function render(time:number,t:number,running:boolean){
     uniforms.clock.value=time
@@ -218,24 +281,13 @@ export function world(canvas:HTMLCanvasElement){
     const fall=Math.max(0,t+2)/2
     payload.position.set(t<-2?aircraft.position.x:-12*(1-fall)**2,15.65*(1-fall*fall),16)
     payload.rotation.z=Math.PI/2*(1-fall)
-    cloud.visible=running
-    cloud.scale.setScalar(t>=0?1:0)
-    if(t>=0)for(let i=0;i<cloud.count;i++){
-      const [a,b,c,e]=dots[i], steam=i%6===5, cap=i%3!==0
-      const k=Math.min(1,t*1.8),rise=Math.min(1,t/5)
-      const r=steam?t*6+b*4:(cap?Math.sqrt(b)*(6+6*rise):b*3)*k
-      const y=steam?c*4: (cap?7+18*rise+c*6-r*r*.034:c*(8+18*rise))*k
-      dummy.position.set(Math.cos(a)*r,y,16+Math.sin(a)*r)
-      dummy.scale.setScalar((steam?.7:1.2+e*1.8)*k*(1-Math.max(0,t-7)/3))
-      dummy.rotation.set(a+t*.3,b,c)
-      dummy.updateMatrix()
-      cloud.setMatrixAt(i,dummy.matrix)
-    }
-    if(t>=0)cloud.instanceMatrix.needsUpdate=true
+    direct(t,running)
+    effects(t,level,camera,running)
     renderer.render(scene,camera)
     return {...renderer.info.render,ready,failed,active,wet,step}
   }
-  function prepare(next:number){
+  function prepare(next:number,quiet=false){
+    reduced=quiet
     id++
     level=next
     busy=false
@@ -251,7 +303,6 @@ export function world(canvas:HTMLCanvasElement){
     ocean.geometry.dispose()
     ocean.geometry=water(level)
     uniforms.height.value=[6.5,10.5,16,24][level]
-    cloud.count=[150,400,950,2000][level]
   }
   return {home,prepare,render}
 }
