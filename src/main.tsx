@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {world} from './world'
+import {front,wave} from './districts'
 import {sound} from './sound'
 import './style.css'
 
@@ -21,7 +22,7 @@ function App(){
   const [stats,update]=useState({fps:0,ms:0,low:0,tris:0,calls:0,t:0})
   const [graph,plot]=useState<number[]>([])
   const [invalid,warn]=useState(false)
-  const [physics,status]=useState({ready:false,active:0,wet:0})
+  const [physics,status]=useState({ready:false,affected:0,active:0,wet:0})
   const engine=useRef<ReturnType<typeof world>|null>(null)
   const start=useRef(0)
   useEffect(()=>{
@@ -70,6 +71,7 @@ function App(){
     <aside><strong>{stats.fps.toFixed(1)}</strong> FPS
       <div>{stats.ms.toFixed(1)} ms　·　1% LOW {stats.low.toFixed(0)}</div>
       <div>{(stats.tris/1000).toFixed(1)}K TRIS　 {stats.calls} CALLS</div>
+      {physics.affected>0 && <div>外圍受損 {physics.affected} 棟</div>}
       {physics.active>0 && <div>衝擊 {physics.active}　湧浪 {physics.wet}</div>}
     </aside>
     {mode==='idle' && <button className="reset" onClick={()=>engine.current?.home()}>↺　重設視角</button>}
@@ -103,7 +105,7 @@ function App(){
         <small>LV.{level+1}　/　{levels[level]}　·　10 SEC</small>
         <h2>{invalid?'環境變更或物理運算延遲，成績無效':'平均 '+stats.fps.toFixed(1)+' FPS'}</h2>
         <svg viewBox="0 0 320 65"><polyline fill="none" stroke="#63e6ce" strokeWidth="2" points={graph.map((v,i)=>[i*320/Math.max(1,graph.length-1),64-v*60/Math.max(...graph,1)].join(',')).join(' ')}/></svg>
-        <p>0 s 爆發　·　1 s 建築受衝擊　·　2.7 s 浪抵岸</p>
+        <p>0 s 爆發　·　{(28/front[level]).toFixed(1)} s 建築受衝擊　·　{(16/wave[level]).toFixed(1)} s 浪抵岸</p>
         <button className="primary" onClick={()=>location.reload()}>返回主畫面</button>
       </>}
       {mode==='physics-error'&&<><h2>物理引擎載入或執行失敗</h2><button onClick={()=>location.reload()}>重新載入</button></>}

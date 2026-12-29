@@ -2,21 +2,22 @@ import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Block } from './physics.worker'
+import { districts, wave, magnification } from './districts'
 import { eruption } from './eruption'
 
 export function world(canvas:HTMLCanvasElement){
   const renderer = new T.WebGLRenderer({canvas,antialias:true})
-  const scene = new T.Scene(), camera = new T.PerspectiveCamera(45,1,.5,600)
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(45,1,.5,1600)
   scene.background = new T.Color(0x94cae7)
-  scene.fog = new T.FogExp2(0xa7cee4,.0054)
+  scene.fog = new T.FogExp2(0xa7cee4,.00235)
   const controls = new OrbitControls(camera,canvas)
   controls.enablePan=false
   controls.maxPolarAngle=1.46
   controls.minDistance=38
-  controls.maxDistance=280
+  controls.maxDistance=640
   function home(){
-    controls.target.set(0,10,3)
-    camera.position.set(44,24,63).multiplyScalar(innerWidth<innerHeight?1.45:1)
+    controls.target.set(0,19,-27)
+    camera.position.set(87,62,137).multiplyScalar(innerWidth<innerHeight?1.45:1)
     controls.update()
   }
   function resize(){
@@ -41,7 +42,7 @@ export function world(canvas:HTMLCanvasElement){
     batches.get(g)!.push([new T.Matrix4().makeScale(w,h,d).setPosition(x,y,z),new T.Color(color)])
   }
   for(let i=0;i<54;i++){
-    add(random()*540-270,0,-178-random()*58,34,16+random()*38,32,0x538886,rock)
+    add(random()*980-490,0,-435-random()*58,34,16+random()*38,32,0x538886,rock)
   }
   add(0,-2,-31,160,6,62,0xeac78e)
   add(0,.6,-32,160,1.4,60,0x84bc86)
@@ -89,28 +90,16 @@ export function world(canvas:HTMLCanvasElement){
     model.position.set(23,1.4,13)
     scene.add(model)
   })
-  // Distant districts stay static and share the city's instanced draw call.
-  add(0,-2,-90,540,6,179.8,0x596878)
-  const glass=[0x23435e,0x2d6380,0x608696,0x435d79,0x396080]
-  for(let x=-252;x<=252;x+=12)for(let z=-12;z>=-162;z-=13){
-    if(Math.abs(x)<84 && z>-60)continue
-    const cluster=Math.pow(.5+.5*Math.cos((x+67)*.061),3)
-    const h=5+(9+cluster*39)*random()**1.45
-    const w=5+random()*5, facade=glass[Math.floor(random()*glass.length)]
-    add(x,h/2+1,z,w,h,8,facade)
-    add(x,h+1,z,w+.2,.5,8.2,0xb7c5cb)
-    add(x,h+2,z,w*.66,2,6,facade)
-    if(h>27){
-      add(x,h+5,z,.24,8,.24,0x273a51)
-      add(x,h+9,z,.44,.58,.44,0xff5322)
-    }
-    for(let j=2;j<h;j+=innerWidth<760?6:2.5){
-      const shade=random()<.12?0xffd38b:0x92c3db
-      add(x,j,z+4,w*.94,.46,.1,shade)
-      add(x+w/2,j,z,.1,.46,7.8,shade)
-    }
-    if(innerWidth>=760)for(const side of [-1,1])add(x+side*w*.46,h/2+1,z+4,.32,h,.36,0xc0ced0)
+  add(0,-2,-190,990,6,379.8,0x596878)
+  for(let z=-18;z>-365;z-=13){
+    const split=z>-60
+    for(const sign of [-1,1])add(sign*(split?286:245),1.04,z,split?409:490,.06,1.7,0x354657)
   }
+  for(let x=-474;x<=474;x+=12){
+    const gap=Math.abs(x)<84?60:0
+    add(x,1.04,-186-gap/2,1.7,.06,372-gap,0x354657)
+  }
+  const skyline=districts(scene,random)
   let buildings!:T.InstancedMesh
   for(const [geometry,list] of batches){
     const mesh=new T.InstancedMesh(geometry,new T.MeshStandardMaterial({flatShading:true}),list.length)
@@ -153,24 +142,25 @@ export function world(canvas:HTMLCanvasElement){
     buildings.instanceMatrix.needsUpdate=true
   }
   const unit=new T.Vector3(1,1,1)
-  const uniforms={clock:{value:0},age:{value:-1},height:{value:6}}
+  const uniforms={horizon:{value:scene.background},clock:{value:0},age:{value:-1},speed:{value:9},height:{value:6}}
   const material=new T.ShaderMaterial({
     uniforms,side:T.DoubleSide,
     vertexShader:`
-      uniform float clock,age,height;
+      uniform float clock,age,height,speed;
       varying float crest;
       varying vec3 p;
       void main(){
         p=position;
         float r=length(p.xz-vec2(0.,16.));
-        float d=r-age*6.;
+        float d=(r-age*speed)*6./speed;
         float wave=exp(-d*d*.13)+.36*exp(-pow(abs(d+8.),2.)*.18);
         crest=wave*smoothstep(0.,.6,age)*(1.-smoothstep(6.,10.,age));
-        p.y=.14*sin(p.x*.7+clock)*cos(p.z*1.4+clock)+height*crest*exp(-r*.016);
+        p.y=.14*sin(p.x*.7+clock)*cos(p.z*1.4+clock)+height*crest*exp(-r*.007);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
       uniform float age,clock;
+      uniform vec3 horizon;
       varying float crest;
       varying vec3 p;
       void main(){
@@ -184,9 +174,9 @@ export function world(canvas:HTMLCanvasElement){
           vec2 delta=p.xz-vec2(0.,16.);
           float stripe=abs(dot(delta,vec2(ray.y,-ray.x))+sin(p.z*3.+clock)*1.6);
           c*=.52+.48*smoothstep(1.,9.,age);
-          c+=vec3(1.,.39,.07)*exp(-stripe*.12-length(delta)*.023-age*.29)*2.6;
+          c+=vec3(1.,.39,.07)*exp(-stripe*.12-length(delta)*.013-age*.29)*2.6;
         }
-        gl_FragColor=vec4(mix(c,vec3(.63,.87,.96),smoothstep(105.,250.,length(p))),1.);
+        gl_FragColor=vec4(mix(c,pow(horizon,vec3(.4545)),smoothstep(250.,630.,length(p))),1.);
       }`
   })
   function water(level:number){
@@ -194,7 +184,7 @@ export function world(canvas:HTMLCanvasElement){
     const grid=new T.PlaneGeometry(480,480,n,n).rotateX(-Math.PI/2)
     // Concentrate vertices near the coast while keeping the distant horizon.
     const pos=grid.attributes.position
-    const warp=(x:number)=>x*(.3+.7*Math.abs(x)/240)
+    const warp=(x:number)=>x*(.36+3.2*(x/240)**4)
     for(let i=0;i<pos.count;i++)pos.setXYZ(i,warp(pos.getX(i)),0,warp(pos.getZ(i)))
     return grid
   }
@@ -231,6 +221,7 @@ export function world(canvas:HTMLCanvasElement){
       controls.update()
       tracking=false
     }
+    fog.density=.00235-(reduced?0:.0012*T.MathUtils.smoothstep(t,1,6)*magnification[level]/3.8)
     const impact=t<0?0:Math.exp(-t*.48)
     ambient.intensity=1.48-impact*1.16
     sun.intensity=2.3-impact*1.99
@@ -244,15 +235,16 @@ export function world(canvas:HTMLCanvasElement){
       controls.enabled=false
     }
     const smooth=T.MathUtils.smoothstep
-    const intro=smooth(t,-4,-2)
-    const dive=smooth(t,-1.8,0)
+    const intro=smooth(t,-4,-2.7)
+    const dive=smooth(t,-1.5,.05)
     const pull=1-Math.exp(-Math.max(0,t)*.65)
     const wide=innerWidth<innerHeight?1.5:1
-    const distance=(54-19*dive+(36+level*10)*pull+(11+level*4)*smooth(t,2,6))*wide
-    const angle=.51+Math.max(0,t)*.042
+    const size=magnification[level]
+    const distance=(169-75*dive+(size*72-54)*pull+size*26*smooth(t,2,6))*wide
+    const angle=.38+Math.min(5,Math.max(0,t))*.05
     const shake=t<0?0:Math.exp(-t*2.3)
-    camera.position.set(Math.sin(angle)*distance,20-11*dive+pull*26+shake*Math.cos(53*t),16+Math.cos(angle)*distance).lerp(saved,1-intro)
-    controls.target.set(0,13-9*dive+pull*(16+level*5)+6*smooth(t,2,6)+shake*Math.sin(68*t),16).lerp(target,1-intro)
+    camera.position.set(Math.sin(angle)*distance,56-28*dive+pull*size*39+size*26*smooth(t,3,8)+shake*Math.cos(53*t),16+Math.cos(angle)*distance).lerp(saved,1-intro)
+    controls.target.set(0,38-28*dive+pull*(size*24-10)+shake*Math.sin(68*t),16).lerp(target,1-intro)
     camera.lookAt(controls.target)
   }
   const dummy=new T.Object3D()
@@ -275,19 +267,21 @@ export function world(canvas:HTMLCanvasElement){
     ring.scale.setScalar(running?1+Math.min(1,-t/2)*1.1:1)
     ring.material.color.setHex(running?0xff5029:0xffffff)
     aircraft.visible=running && t<1
-    aircraft.position.set(18*(t+2)-12,17+Math.max(0,t+1)**2*6,16)
+    aircraft.position.set(56*(t+2)-34,82+Math.max(0,t+1)**2*9,16)
     aircraft.rotation.z=.35*Math.max(0,t+1)
     payload.visible=running && t<0
     const fall=Math.max(0,t+2)/2
-    payload.position.set(t<-2?aircraft.position.x:-12*(1-fall)**2,15.65*(1-fall*fall),16)
+    payload.position.set(t<-2?aircraft.position.x:-34*(1-fall)**2,80.65*(1-fall*fall),16)
     payload.rotation.z=Math.PI/2*(1-fall)
     direct(t,running)
+    const affected=skyline(t,level)
     effects(t,level,camera,running)
     renderer.render(scene,camera)
-    return {...renderer.info.render,ready,failed,active,wet,step}
+    return {...renderer.info.render,ready,failed,affected,active,wet,step}
   }
   function prepare(next:number,quiet=false){
     reduced=quiet
+    if(quiet){home();camera.position.multiplyScalar(.83+next*.29);controls.update()}
     id++
     level=next
     busy=false
@@ -302,7 +296,8 @@ export function world(canvas:HTMLCanvasElement){
     }
     ocean.geometry.dispose()
     ocean.geometry=water(level)
-    uniforms.height.value=[6.5,10.5,16,24][level]
+    uniforms.height.value=[9,16,23,32][level]
+    uniforms.speed.value=wave[level]
   }
   return {home,prepare,render}
 }

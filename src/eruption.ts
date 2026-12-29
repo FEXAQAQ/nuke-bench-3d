@@ -1,3 +1,4 @@
+import {magnification,front,wave,reach} from './districts'
 import * as T from 'three'
 
 export function eruption(scene:T.Scene,random:()=>number){
@@ -35,7 +36,7 @@ export function eruption(scene:T.Scene,random:()=>number){
         vec3 q=point*.39-vec3(0.,age*1.8,0.);
         float f=.52*field(q)+.28*field(q*2.3)+.14*field(q*5.)+.06*field(q*11.);
         vec3 norm=normalize(n);
-        float hot=1.38-.167*age+(f-.5)*2.1-norm.y*.22-length(point.xz)*.015;
+        float hot=1.38-.167*age+(f-.5)*2.1-norm.y*.22-length(point.xz)*.005;
         vec3 smoke=mix(vec3(.065,.046,.068),vec3(.56,.50,.48),clamp(f*.66+.53*dot(norm,vec3(-.6,.75,.2)),0.,1.));
         vec3 col=mix(smoke,vec3(.93,.135,.012),smoothstep(.08,.46,hot));
         col=mix(col,vec3(1.,.60,.045),smoothstep(.39,.84,hot));
@@ -46,7 +47,7 @@ export function eruption(scene:T.Scene,random:()=>number){
   const mobile=innerWidth<760
   const cloud=new T.InstancedMesh(new T.IcosahedronGeometry(1,mobile?1:2),fire,152)
   const spray=new T.InstancedMesh(new T.IcosahedronGeometry(1),new T.MeshBasicMaterial(),2000)
-  const glow=new T.PointLight(0xff7721,0,140,1.4)
+  const glow=new T.PointLight(0xff7721,0,500,1.4)
   const shock=new T.Mesh(new T.TorusGeometry(1,.012,6,144),new T.MeshBasicMaterial({transparent:true,depthWrite:false}))
   shock.rotation.x=Math.PI/2
   const halo=new T.Mesh(new T.PlaneGeometry(1,1),new T.ShaderMaterial({
@@ -71,9 +72,9 @@ export function eruption(scene:T.Scene,random:()=>number){
     if(!running)return
     age.value=Math.max(0,t)
     root.scale.setScalar(t<0?.00001:1)
-    glow.intensity=t<0?0:3300*Math.exp(-.66*t)
+    glow.intensity=t<0?0:3300*magnification[level]**1.4*Math.exp(-.66*t)
     if(t<0)return
-    const size=[.8,1,1.19,1.37][level]
+    const size=magnification[level]
     const burst=1-Math.exp(-t*5)
     const rise=1-Math.exp(-t*.36)
     const top=size*(7*burst+39*rise)
@@ -82,9 +83,9 @@ export function eruption(scene:T.Scene,random:()=>number){
     halo.position.y=top
     halo.quaternion.copy(camera.quaternion)
     halo.scale.setScalar(radius*6+28)
-    shock.scale.setScalar(28*t)
-    shock.position.y=1.8+t*2
-    shock.material.opacity=1-smooth(t,.55,2.6)
+    shock.scale.setScalar(t*front[level])
+    shock.position.y=2+t*4
+    shock.material.opacity=1-smooth(t,1,reach[level]/front[level])
     cloud.count=[72,100,128,152][level]
     for(let i=0;i<cloud.count;i++){
       const [a,b,c,d]=data[i]
@@ -105,11 +106,11 @@ export function eruption(scene:T.Scene,random:()=>number){
       const [a,b,c,d]=data[i],spark=i%3===0
       const u=t-d*.42
       const speed=spark?10+b*16:4+b*4
-      const r=speed*u
+      const r=speed*u*size
       const y=u*((spark?14:8)+c*22-8*u)
       const foam=!spark && i%4===1
-      obj.position.set(Math.cos(a)*(foam?t*6:r),foam?2+c*8*size*Math.exp(-.23*t):y,Math.sin(a)*(foam?t*6:r))
-      const w=foam?.25+b*.64:spark?.064:.17
+      obj.position.set(Math.cos(a)*(foam?t*wave[level]:r),foam?2+c*8*size*Math.exp(-.23*t):y*size,Math.sin(a)*(foam?t*wave[level]:r))
+      const w=size*(foam?.25+b*.64:spark?.064:.17)
       obj.scale.set(w,foam?w:w*(spark?14:9),w)
       if(u<0 || (!foam && y<0) || (foam && t>7))obj.scale.setScalar(0)
       obj.rotation.set(0,-a,Math.atan2(-speed,12+22*c-16*u),'YXZ')
