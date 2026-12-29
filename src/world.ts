@@ -5,6 +5,7 @@ import type { Block } from './physics.worker'
 import { districts, wave, magnification } from './districts'
 import { eruption } from './eruption'
 import { daylight } from './sky'
+import { fleet } from './fleet'
 
 export function world(canvas:HTMLCanvasElement){
   const renderer = new T.WebGLRenderer({canvas,antialias:true})
@@ -250,6 +251,7 @@ export function world(canvas:HTMLCanvasElement){
   }
   const ocean=new T.Mesh(water(0),material)
   scene.add(ocean)
+  const sail=fleet(scene)
   const ring=new T.Mesh(new T.RingGeometry(2.7,2.89,64),new T.MeshBasicMaterial({color:0xffffff,side:T.DoubleSide}))
   ring.rotation.x=-Math.PI/2
   ring.position.set(0,.24,16)
@@ -334,7 +336,8 @@ export function world(canvas:HTMLCanvasElement){
     payload.position.set(t<-2?aircraft.position.x:-34*(1-fall)**2,80.65*(1-fall*fall),16)
     payload.rotation.z=Math.PI/2*(1-fall)
     direct(t,running)
-    weather(camera,time,t<0?0:Math.exp(-t*.48))
+    weather(camera,time,t,level)
+    sail(time,t,uniforms.speed.value,uniforms.height.value,running)
     const affected=skyline(t,level)
     effects(t,level,camera,running)
     renderer.render(scene,camera)
