@@ -83,7 +83,7 @@ try{
  await page.waitForTimeout(1200)
  await page.screenshot({path:'test-mobile.png'})
  await page.getByRole('button',{name:'標準'}).click()
- await page.getByText('Tsar Bomba').click()
+ await page.getByRole('button',{name:/Tsar Bomba/}).click()
  await page.locator('.primary').click()
  await page.waitForTimeout(5300)
  const mobileStats=await page.locator('aside').innerText()

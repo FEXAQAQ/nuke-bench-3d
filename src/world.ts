@@ -1,3 +1,4 @@
+import {gallery} from './gallery'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -280,16 +281,8 @@ export function world(canvas:HTMLCanvasElement){
   const aircraft=new T.Group()
   new GLTFLoader().load('/flyover.glb',({scene:model})=>aircraft.add(model))
   const payload=new T.Group()
-  const shell=new T.Mesh(new T.CapsuleGeometry(.52,1.6,4,8),new T.MeshStandardMaterial({color:0x394858}))
-  payload.add(shell)
-  const orange=new T.MeshStandardMaterial({color:0xff7925})
-  for(const turn of [0,Math.PI/2]){
-    const fin=new T.Mesh(cube,orange)
-    fin.scale.set(1.55,.62,.1)
-    fin.position.y=1
-    fin.rotation.y=turn
-    payload.add(fin)
-  }
+  const {preview,props:displayModels}=gallery(renderer)
+  payload.add(...displayModels)
   scene.add(aircraft,payload)
   const burn=aftermath(scene)
   const effects=eruption(scene,random)
@@ -441,6 +434,7 @@ export function world(canvas:HTMLCanvasElement){
     }
     id++
     level=next
+    displayModels.forEach((model,i)=>{model.visible=i===next})
     busy=false
     step=-1
     active=wet=0
@@ -456,5 +450,5 @@ export function world(canvas:HTMLCanvasElement){
     uniforms.height.value=[9,16,23,32][level]
     uniforms.speed.value=wave[level]
   }
-  return {home,prepare,render,inspect}
+  return {home,prepare,render,inspect,preview,state:()=>({ready:ready&&kit.ready,failed})}
 }
