@@ -5,7 +5,7 @@ import * as T from 'three'
 export function collapseDust(capacity:number,soot=false){
   const loader=new T.TextureLoader()
   const maps=[0,1,2].map(i=>{
-    const map=loader.load('/dust-'+i+'.png')
+    const map=loader.load('./dust-'+i+'.png')
     map.colorSpace=T.SRGBColorSpace
     return {value:map}
   })

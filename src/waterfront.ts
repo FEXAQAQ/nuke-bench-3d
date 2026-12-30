@@ -21,7 +21,7 @@ export function waterfront(scene:T.Scene,blocks:Block[],poses:T.Matrix4[]){
       scale:new T.Matrix4().makeScale(b.w/(narrow?5/3:5),b.h/3,1),
       roof:new T.Matrix4().makeTranslation(0,b.h/2,0).scale(new T.Vector3(b.w/(narrow?5/3:5),1,1))}]
   })
-  if(!ready)new GLTFLoader().load('/waterfront.glb',({scene:kit})=>{
+  if(!ready)new GLTFLoader().load('./waterfront.glb',({scene:kit})=>{
     for(const node of kit.children){
       const list:T.InstancedMesh[]=[]
       node.traverse(child=>{

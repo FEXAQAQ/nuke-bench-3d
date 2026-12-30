@@ -115,7 +115,7 @@ export function world(canvas:HTMLCanvasElement){
   }
   shoreProp(23,0,13,3,1.6,3,0x637984,rock)
   let beacon:T.Group|undefined
-  new GLTFLoader().load('/lighthouse.glb',({scene:model})=>{
+  new GLTFLoader().load('./lighthouse.glb',({scene:model})=>{
     beacon=model
     model.position.set(23,1.4,13)
     scene.add(model)
@@ -282,7 +282,7 @@ export function world(canvas:HTMLCanvasElement){
   ring.position.set(0,.24,16)
   scene.add(ring)
   const aircraft=new T.Group()
-  new GLTFLoader().load('/flyover.glb',({scene:model})=>aircraft.add(model))
+  new GLTFLoader().load('./flyover.glb',({scene:model})=>aircraft.add(model))
   const payload=new T.Group()
   const {preview,props:displayModels}=gallery(renderer)
   payload.add(...displayModels)

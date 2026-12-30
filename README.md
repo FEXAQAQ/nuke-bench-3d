@@ -1,5 +1,9 @@
 # NUKE BENCH 3D
 
+**[直接在瀏覽器開始測試](https://fexaqaq.github.io/nuke-bench-3d/)**　需要 WebGL 2。畫面含強光與震動，建議先用標準負載，可在首頁減弱閃光與震動。
+
+推送至 main 後，GitHub Actions 會自動建置並將 dist 發布到 GitHub Pages。
+
 [開發計畫](3d.md) 視覺與互動原型。使用 Node.js 24、React、TypeScript、Three.js WebGL 2、Rapier WASM。
 
 ## 本機開發
