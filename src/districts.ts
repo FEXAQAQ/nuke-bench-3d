@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {front,field} from './coast'
 import {masonry} from './masonry'
+import {collapseDust} from './dust'
+import type {waterfront} from './waterfront'
 
 // Art direction in arbitrary scene units. No real-world yield conversion.
 export const reach=[90,165,245,340]
@@ -8,7 +10,7 @@ export {front}
 export const wave=[9,13,18,24]
 export const magnification=[1.5,2.25,3,3.8]
 
-export function districts(scene:T.Scene,rand:()=>number){
+export function districts(scene:T.Scene,rand:()=>number,kit:ReturnType<typeof waterfront>){
   const towers:{x:number,y:number,z:number,h:number,w:number,d:number,color:number,seed:number,r:number}[]=[]
   const glass=[0x68757d,0x87979c,0x596671,0x758684,0x848c92,0xadb1ae]
   const homes=[0xb3a897,0xa38a79,0xc3bcad,0x8a908d,0x927f70,0xb6b5af]
@@ -31,10 +33,7 @@ export function districts(scene:T.Scene,rand:()=>number){
   walls.castShadow=walls.receiveShadow=true
   roofs.receiveShadow=true
   if(!mobile)scene.add(crowns,roofs)
-  const dust=new T.InstancedMesh(new T.IcosahedronGeometry(1),new T.MeshLambertMaterial({
-    color:0xbda99a,transparent:true,opacity:.58,depthWrite:false,flatShading:true
-  }),towers.length)
-  dust.frustumCulled=false
+  const dust=collapseDust(towers.length+100)
   scene.add(walls,dust)
   const slabs=new T.InstancedMesh(mobile?box:new T.BoxGeometry(1,1,3,2,3),masonry(true),towers.length*3)
   slabs.frustumCulled=false
@@ -49,6 +48,7 @@ export function districts(scene:T.Scene,rand:()=>number){
       prepared=level
     }else if(t<0 && previous===-1 || t===previous)return total
     previous=t<0?-1:t
+    kit.resetOuter()
     let count=0,affected=0,blocks=0
     towers.forEach(({x,y,z,h,w,d,color,seed,r},i)=>{
       const {depth,start}=foundations[i]
@@ -65,14 +65,19 @@ export function districts(scene:T.Scene,rand:()=>number){
         const angle=f*(.32+Math.abs(Math.sin(phase))*.98)
         const bearing=Math.atan2(-x,16-z)+Math.cos(phase)*.9
         const spread=f*(j+1)*(.8+seed*2.5)
-        const half=(Math.cos(angle)*span+Math.sin(angle)*d)*.5
+        const crush=1-f*(.22+.21*seed)
+        const half=(Math.cos(angle)*span*crush+Math.sin(angle)*d)*.5
         const base=Math.max(half+j*f*.55,span*(j+.5)-local*local*9)
         obj.position.set(x-spread*Math.sin(bearing),y+base-drop,z-spread*Math.cos(bearing))
         obj.rotation.set(-angle,bearing*f,0,'YXZ')
-        obj.scale.set(w,span,d)
+        obj.scale.set(w,span*crush,d)
         obj.updateMatrix()
         const dest=j===0?walls:slabs
         const index=j===0?i:blocks++
+        if(f>.18&&r<127&&kit.fracture(obj.matrix,tint.setScalar(.68+.25*seed-.29*f))){
+          obj.scale.setScalar(0)
+          obj.updateMatrix()
+        }
         dest.setMatrixAt(index,obj.matrix)
         dest.setColorAt(index,tint.setHex(color).multiplyScalar(1-(.32+seed*.4)*f))
       }
@@ -80,8 +85,10 @@ export function districts(scene:T.Scene,rand:()=>number){
       if(!mobile){
         const high=h>18, cap=high?1.6:.5
         const roof=high?0x85898a:tiles[Math.floor(seed*tiles.length)]
-        obj.translateY(length/2+cap*.46)
+        obj.translateY(obj.scale.y/2+cap*.46)
+        const missing=obj.scale.y===0
         obj.scale.set(w*(high?.87:1.04),cap,d*(high?.87:1.04))
+        if(missing)obj.scale.setScalar(0)
         obj.updateMatrix()
         roofs.setMatrixAt(i,obj.matrix)
         roofs.setColorAt(i,tint.setHex(roof).multiplyScalar(1-.47*fall))
@@ -89,18 +96,30 @@ export function districts(scene:T.Scene,rand:()=>number){
         const rise=spire?7+seed*5:high?2.6:1
         obj.translateY((cap+rise)*.49)
         obj.scale.set(spire?.42:w*.45,rise,spire?.42:d*.42)
+        if(missing)obj.scale.setScalar(0)
         obj.updateMatrix()
         crowns.setMatrixAt(i,obj.matrix)
         crowns.setColorAt(i,tint.setHex(high?color:0x98938b).multiplyScalar(1-.45*fall))
       }
-      if(age>0 && age<4.5){
-        const s=(5+seed*10)*Math.sin(age*Math.PI/4.5)
-        obj.position.set(x+age*2,2+age*(1+seed),z)
-        obj.scale.set(s,s*.74,s)
+      if(age>0 && age<6){
+        const s=(18+seed*25)*T.MathUtils.smoothstep(age,0,2.8)
+        obj.position.set(x+age*2,2+age*(1+seed)+.12*h-drop,z)
+        obj.rotation.set(0,0,0)
+        obj.scale.set(s,age/6,seed)
         obj.updateMatrix()
         dust.setMatrixAt(count++,obj.matrix)
       }
     })
+    for(let x=-69;x<=72;x+=6)for(let z=-12;z>=-48;z-=12){
+      const r=Math.hypot(x,z-16),age=t-r/front[level]
+      if(age<=0||age>5||r>=reach[level])continue
+      const k=.5+.5*Math.sin(x*14+z)
+      obj.rotation.set(0,0,0)
+      obj.position.set(x+age*(1+k),2+age*(1.5+k),z-age)
+      obj.scale.set((14+k*17)*T.MathUtils.smoothstep(age,0,1.9),age/5,k)
+      obj.updateMatrix()
+      dust.setMatrixAt(count++,obj.matrix)
+    }
     slabs.count=blocks
     if(slabs.instanceColor)slabs.instanceColor.needsUpdate=true
     slabs.instanceMatrix.needsUpdate=true

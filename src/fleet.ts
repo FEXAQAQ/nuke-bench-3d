@@ -121,7 +121,24 @@ export function fleet(scene:T.Scene){
   const foam=new T.Object3D()
   let lastAge=-1
   let phase=-4,initial=-4,previous=0,wasRunning=false,idleAngle=0
-  return (clock:number,t:number,speed:number,height:number,running:boolean)=>{
+  let restore:(()=>void)|undefined
+  return (clock:number,t:number,speed:number,height:number,running:boolean,preview:boolean)=>{
+    if(preview&&!restore){
+      const saved=ships.map(({ship,...state})=>({state,position:ship.position.clone(),rotation:ship.rotation.clone()}))
+      const age=lastAge,route=phase
+      restore=()=>{
+        lastAge=age
+        phase=route
+        ships.forEach((b,i)=>{
+          Object.assign(b,saved[i].state)
+          b.ship.position.copy(saved[i].position)
+          b.ship.rotation.copy(saved[i].rotation)
+        })
+      }
+    }else if(!preview&&restore){
+      restore()
+      restore=undefined
+    }
     const smooth=T.MathUtils.smoothstep
     if(running!==wasRunning){
       initial=phase

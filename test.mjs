@@ -4,6 +4,10 @@ const browser=await chromium.launch({channel:'msedge',args:['--enable-unsafe-swi
 try{
  const page=await browser.newPage({viewport:{width:960,height:640}})
  const errors=[]
+ const assets=new Set()
+ page.on('response',response=>{
+   if(response.ok())assets.add(new URL(response.url()).pathname)
+ })
  page.on('pageerror',error=>{errors.push(error);console.error(error)})
  page.on('console',msg=>{if(msg.type()==='error'){errors.push(msg.text());console.error(msg.text())}})
  await page.goto('http://127.0.0.1:5180',{waitUntil:'networkidle'})
@@ -49,6 +53,16 @@ try{
    await page.getByText('災後巡覽').click()
    await page.waitForTimeout(550)
    await page.screenshot({path:'test-coast-'+index+'.png'})
+   await page.getByRole('button',{name:'街景'}).click()
+   await page.waitForTimeout(350)
+   await page.screenshot({path:'test-street-'+index+'.png'})
+   await page.getByRole('button',{name:'看原貌'}).click()
+   await page.waitForTimeout(350)
+   await page.screenshot({path:'test-original-'+index+'.png'})
+   await page.getByRole('button',{name:'看災後'}).click()
+   for(const asset of ['waterfront.glb','dust-0.png','dust-1.png','dust-2.png']){
+     assert.ok(assets.has('/'+asset),asset)
+   }
    for(const [view,label] of [['inland','市區'],['ridge','山脈']]){
      await page.getByRole('button',{name:label,exact:true}).click()
      await page.waitForTimeout(350)

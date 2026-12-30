@@ -10,6 +10,7 @@ import { masonry } from './masonry'
 import { lens } from './lens'
 import { daylight } from './sky'
 import { fleet } from './fleet'
+import { waterfront } from './waterfront'
 
 export function world(canvas:HTMLCanvasElement){
   const renderer = new T.WebGLRenderer({canvas,antialias:true})
@@ -151,7 +152,6 @@ export function world(canvas:HTMLCanvasElement){
       shoreProp(x+4.6,2.5,z+4.9,1.45,2.45,1.55,leaves[Math.floor(random()*4)],hill)
     }
   }
-  const skyline=districts(scene,random)
   const meshes=new Map<T.BufferGeometry,T.InstancedMesh>()
   let buildings!:T.InstancedMesh
   for(const [geometry,list] of batches){
@@ -176,6 +176,9 @@ export function world(canvas:HTMLCanvasElement){
   const carStart=blocks.length
   cars.forEach((_,i)=>blocks.push({x:((i*31+24)%150-75)*(i%2?1:-1),y:1.7,z:i%2?-4:-6,w:1.65,h:.6,d:.8,car:true}))
   const transforms=blocks.map(()=>new T.Matrix4())
+  const kit=waterfront(scene,blocks,transforms)
+  const skyline=districts(scene,random,kit)
+  let replaced=false
   const worker=new Worker(new URL('./physics.worker.ts',import.meta.url),{type:'module'})
   let id=0,level=0,busy=false,ready=false,failed=false,active=0,wet=0,step=0
   const tmp=new T.Matrix4()
@@ -193,8 +196,6 @@ export function world(canvas:HTMLCanvasElement){
       dummy.quaternion.fromArray(poses,i*7+3)
       matrix.compose(dummy.position,dummy.quaternion,unit)
     })
-    for(const p of parts)buildings.setMatrixAt(p.index,tmp.multiplyMatrices(transforms[p.body],p.local))
-    buildings.instanceMatrix.needsUpdate=true
   }
   const unit=new T.Vector3(1,1,1)
   const uniforms={horizon:{value:scene.background},clock:{value:0},age:{value:-1},speed:{value:9},height:{value:6}}
@@ -309,6 +310,9 @@ export function world(canvas:HTMLCanvasElement){
       }else if(view===1){
         controls.target.set(0,4,-161)
         camera.position.set(142,169,-56)
+      }else if(view===3){
+        controls.target.set(4,4,-17)
+        camera.position.set(15,9,1)
       }else{
         controls.target.set(0,1,-10)
         camera.position.set(34,71,65)
@@ -358,6 +362,18 @@ export function world(canvas:HTMLCanvasElement){
   function render(time:number,t:number,running:boolean){
     if(t>=0 && !reduced)t-=Math.min(.095,Math.max(0,t-.085))*(1-T.MathUtils.smoothstep(t,.18,1))
     terrain(t,level)
+    if(kit.active&&!replaced){
+      tmp.makeScale(0,0,0)
+      for(const p of parts)buildings.setMatrixAt(p.index,tmp)
+      buildings.instanceMatrix.needsUpdate=replaced=true
+    }
+    kit.update(t,level,step)
+    if(!kit.active){
+      const list=batches.get(cube)!
+      for(const p of parts)buildings.setMatrixAt(p.index,t>=0&&step>=0?
+        tmp.multiplyMatrices(transforms[p.body],p.local):list[p.index][0])
+      buildings.instanceMatrix.needsUpdate=true
+    }
     for(const {x,z,index,geometry} of props){
       const source=batches.get(geometry)![index][0]
       const drop=shoreDrop(x,Math.min(z,0),t,level)
@@ -386,24 +402,24 @@ export function world(canvas:HTMLCanvasElement){
         car.position.set(((i*31+(running?t+4:time)*6)%150-75)*(i%2?1:-1),b.y,b.z)
       }
     })
-    ring.visible=t<0
+    ring.visible=t<0&&!inspecting
     ring.scale.setScalar(running?1+Math.min(1,-t/2)*1.1:1)
     ring.material.color.setHex(running?0xff5029:0xffffff)
-    aircraft.visible=running && t<1
+    aircraft.visible=running && t<1&&!inspecting
     aircraft.position.set(56*(t+2)-34,82+Math.max(0,t+1)**2*9,16)
     aircraft.rotation.z=.35*Math.max(0,t+1)
-    payload.visible=running && t<0
+    payload.visible=running && t<0&&!inspecting
     const fall=Math.max(0,t+2)/2
     payload.position.set(t<-2?aircraft.position.x:-34*(1-fall)**2,80.65*(1-fall*fall),16)
     payload.rotation.z=Math.PI/2*(1-fall)
     direct(t,running)
     weather(camera,time,inspecting?-1:t,level,reduced)
-    sail(time,t,uniforms.speed.value,uniforms.height.value,running)
+    sail(time,t,uniforms.speed.value,uniforms.height.value,running,inspecting&&t<0)
     const affected=skyline(t,level)
-    burn(t,level)
+    burn(t,level,time)
     effects(t,level,camera,running&&!inspecting,reduced)
     const load=composite(scene,camera,t,level,reduced,running&&!inspecting,profile)
-    return {...renderer.info.render,...load,ready,failed,affected,active,wet,step}
+    return {...renderer.info.render,...load,ready:ready&&kit.ready,failed,affected,active,wet,step}
   }
   function prepare(next:number,quiet=false,workload=0){
     if(tracking){
@@ -429,7 +445,7 @@ export function world(canvas:HTMLCanvasElement){
     step=-1
     active=wet=0
     const list=batches.get(cube)!
-    for(const p of parts)buildings.setMatrixAt(p.index,list[p.index][0])
+    if(!kit.active)for(const p of parts)buildings.setMatrixAt(p.index,list[p.index][0])
     buildings.instanceMatrix.needsUpdate=true
     if(ready){
       busy=true

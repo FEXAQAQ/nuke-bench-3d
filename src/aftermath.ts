@@ -1,6 +1,7 @@
 import {shoreDrop} from './coast'
 import * as T from 'three'
 import {front,reach,wave} from './districts'
+import {collapseDust} from './dust'
 
 // Fire, smoke and dust are anchored to the same city coordinates as the towers.
 export function aftermath(scene:T.Scene){
@@ -51,26 +52,61 @@ export function aftermath(scene:T.Scene){
   smoke.frustumCulled=false
   smoke.renderOrder=-1
   scene.add(smoke)
+  const soot=collapseDust(spots.length*3,true)
+  soot.renderOrder=0
+  scene.add(soot)
+  const lights=Array.from({length:innerWidth<760?0:5},()=>{
+    const light=new T.PointLight(0xff823d,0,24,1.75)
+    scene.add(light)
+    return light
+  })
   const fragments=Array.from({length:innerWidth<760?480:1700},()=>{
     const x=rand()*146-73,z=-10-rand()*32
     return {x,z,r:Math.hypot(x,z-16),a:rand(),b:rand(),k:rand()}
   })
-  const debris=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),fragments.length)
+  const shard=new T.IcosahedronGeometry(.61)
+  const points=shard.attributes.position
+  for(let i=0;i<points.count;i++){
+    const x=points.getX(i),y=points.getY(i),z=points.getZ(i)
+    points.setXYZ(i,x+.47*y,y*.72,z*(1+.88*x))
+  }
+  shard.computeVertexNormals()
+  const debris=new T.InstancedMesh(shard,new T.MeshLambertMaterial(),fragments.length)
   debris.frustumCulled=false
   const block=new T.Object3D()
   fragments.forEach((_,i)=>debris.setColorAt(i,new T.Color([0xcfa987,0x282028,0x70645e,0xe6dacf][i%4])))
   scene.add(debris)
   const m=new T.Matrix4()
-  return (t:number,level:number)=>{
-    age.value=t
-    let n=0
+  return (t:number,level:number,time:number)=>{
+    const clock=t>=10?time:t
+    age.value=clock
+    let n=0,billows=0
+    const nearest=lights.map(()=>Infinity)
+    for(const light of lights)light.intensity=0
     for(const {x,z,r,k,size} of spots){
       const u=t-r/front[level]-.2*k
       if(u<=0 || r>reach[level])continue
       if(shoreDrop(x,z,t,level)>1.35)continue
       const height=size*(1.6+k*3)*T.MathUtils.smoothstep(u,0,2.3)
+      const slot=Math.round(x/21)+2
+      if(lights[slot]&&-z<nearest[slot]){
+        nearest[slot]=-z
+        const light=lights[slot]
+        light.position.set(x+2*k,3+height*.09,z+1)
+        light.intensity=height*(2.9+.38*Math.sin(clock*12+x)+.22*Math.sin(clock*23+z))
+      }
       smoke.setMatrixAt(n++,m.makeScale(size*(1.15+k),height,1).setPosition(x+2*k,-.55+height/2,z))
+      if(innerWidth<760&&r>84)continue
+      for(let j=0;j<3;j++){
+        const life=(clock*(.13+k*.058)+k+j/3)%1
+        if(u<life*3.2)continue
+        const scale=size*(.8+1.6*life)
+        soot.setMatrixAt(billows++,m.makeScale(scale,life,(k+j*.41)%1)
+          .setPosition(x+2*k+life*life*size,1+height*(.19+.79*life),z-3*life))
+      }
     }
+    soot.count=billows
+    soot.instanceMatrix.needsUpdate=true
     debris.visible=t>0
     if(t>0){
       const clock=Math.max(0,t)

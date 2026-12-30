@@ -75,7 +75,8 @@ export function lens(renderer:T.WebGLRenderer){
     renderer.info.reset()
     renderer.getDrawingBufferSize(size)
     if(!running)profile=0
-    const pixels=[Math.min(size.x*size.y,3000000),2560*1440,3840*2160][profile]
+    const previewScale=!running&&innerWidth>=760?2.25:1
+    const pixels=[Math.min(size.x*size.y*previewScale,3000000),2560*1440,3840*2160][profile]
     const scale=Math.min(limit/Math.max(size.x,size.y),Math.sqrt(pixels/(size.x*size.y)))
     const width=Math.max(1,Math.round(size.x*scale)),height=Math.max(1,Math.round(size.y*scale))
     frame.setSize(width,height)

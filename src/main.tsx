@@ -14,6 +14,8 @@ function App(){
   const stopSound=useRef<(()=>void)|null>(null)
   function silence(){stopSound.current?.();stopSound.current=null}
   const [mode,set]=useState('idle')
+  const [before,compare]=useState(false)
+  const original=useRef(false)
   const [stats,update]=useState({fps:0,ms:0,low:0,tris:0,calls:0,t:0})
   const [profile,choose]=useState(0)
   const [report,save]=useState<ReturnType<typeof summarize>|null>(null)
@@ -100,11 +102,13 @@ function App(){
   },[])
   useEffect(()=>{
     if(mode!=='inspect')return
+    original.current=false
+    compare(false)
     const engine3d=engine.current!
     engine3d.inspect(true)
     let frame=0
     function draw(now:number){
-      engine3d.render(now/1000,10,true)
+      engine3d.render(now/1000,original.current?-4:10,true)
       frame=requestAnimationFrame(draw)
     }
     frame=requestAnimationFrame(draw)
@@ -144,7 +148,9 @@ function App(){
       </>}
       {mode==='inspect'&&<><small>災後巡覽　·　已隱藏主煙柱</small>
         <p>拖曳旋轉，右鍵平移，滾輪縮放</p>
-        <nav>{['海岸','市區','山脈'].map((name,i)=><button key={name} onClick={()=>engine.current?.inspect(true,i)}>{name}</button>)}</nav>
+        <nav>{['海岸','市區','山脈','街景'].map((name,i)=><button key={name} onClick={()=>engine.current?.inspect(true,i)}>{name}</button>)}
+          <button aria-pressed={before} onClick={()=>{original.current=!before;compare(!before)}}>{before?'看災後':'看原貌'}</button>
+        </nav>
         <button className="primary" onClick={()=>set('done')}>返回報告</button></>}
       {mode==='done'&&report&&<Report inspect={()=>set('inspect')} result={report} profile={profile} level={level} name={levels[level]} invalid={invalid} reset={reset} retry={begin}/>}
       {mode==='physics-error'&&<><h2>物理引擎載入或執行失敗</h2><button onClick={()=>location.reload()}>重新載入</button></>}
