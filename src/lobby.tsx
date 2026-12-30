@@ -1,3 +1,4 @@
+import {intro,locations} from './scene'
 import {useLayoutEffect,useRef} from 'react'
 import {profiles} from './lens'
 import type {world} from './world'
@@ -5,12 +6,13 @@ import './lobby.css'
 
 export const levels=['W54','Little Boy','Castle Bravo','Tsar Bomba']
 type Options={
+  location:number,place:(i:number)=>void
   engine:React.RefObject<ReturnType<typeof world>|null>
   level:number,select:(i:number)=>void,profile:number,choose:(i:number)=>void
   audio:boolean,enable:(v:boolean)=>void,quiet:boolean,reduce:(v:boolean)=>void
   ready:boolean,begin:()=>void,explore:()=>void
 }
-export function Lobby({engine,level,select,profile,choose,audio,enable,quiet,reduce,ready,begin,explore}:Options){
+export function Lobby({location,place,engine,level,select,profile,choose,audio,enable,quiet,reduce,ready,begin,explore}:Options){
   const frame=useRef<HTMLCanvasElement>(null)
   const reset=useRef(()=>{})
   const thumb=useRef<HTMLElement>(null)
@@ -72,12 +74,14 @@ export function Lobby({engine,level,select,profile,choose,audio,enable,quiet,red
         </div>
       </div>
       <div className="config">
-        <div className="config-title"><h1>沿海城市壓力測試</h1><i>14 秒</i></div>
+        <div className="config-title"><h1>沿海城市壓力測試</h1><i>{intro+10} 秒</i></div>
         <h2>選擇核彈</h2>
         <nav className="models" ref={thumb} aria-label="選擇核彈">{levels.map((name,i)=>
           <button key={name} aria-pressed={level===i} onClick={()=>select(i)}>
             <i>0{i+1}</i><canvas className="mini" aria-hidden="true"/><span>{name}</span><div className="choice"/>
           </button>)}</nav>
+        <h2>投放位置</h2>
+        <div className="loads sites" role="group" aria-label="投放位置">{locations.map((v,i)=><button key={v} aria-pressed={location===i} onClick={()=>place(i)}>{v}</button>)}</div>
         <h2>渲染負載 <i>{['原生尺寸 · 最高 300 萬像素','369 萬像素 × 2','829 萬像素 × 4'][profile]}</i></h2>
         <nav className="loads" aria-label="渲染負載">{profiles.map((name,i)=><button key={name} aria-pressed={profile===i} onClick={()=>choose(i)}>{name}</button>)}</nav>
         <div className="switches">

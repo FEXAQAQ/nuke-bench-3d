@@ -1,3 +1,4 @@
+import {site,origin,locations} from './scene'
 import {useState} from 'react'
 import {front,wave} from './districts'
 import {profiles} from './lens'
@@ -41,7 +42,7 @@ function Timeline({result,level}:{result:Result,level:number}){
   const x=(sec:number)=>sec*48
   const y=(value:number)=>125-120*value/max
   const path=result.points.map((p,i)=>[x(p.time),y(values[i])].join(',')).join(' ')
-  const events=[0,28/front[level],16/wave[level]]
+  const events=site===0?[0,1.1]:[0,(origin+12)/front[level],origin/wave[level]]
   const cursor=hover===null?-1:result.points.findIndex(p=>Math.abs(p.time-hover)<=.125)
   return <div className="timeline">
     <div className="chart-title">效能時間軸 <div>{['FPS','幀時間'].map((s,i)=><button key={s} aria-pressed={ms===!!i} onClick={()=>switchUnit(!!i)}>{s}</button>)}</div></div>
@@ -66,7 +67,7 @@ function Timeline({result,level}:{result:Result,level:number}){
         </g>
       </g>}
     </svg>
-    <div className="key">{events.map((t,i)=><span key={i} style={{color:colors[i]}}>{t.toFixed(1)}s {['爆發','建築衝擊','浪抵岸'][i]}</span>)}</div>
+    <div className="key">{events.map((t,i)=><span key={i} style={{color:colors[i]}}>{t.toFixed(1)}s {(site===0?['爆發','地表下陷']:['爆發','建築衝擊','浪抵岸'])[i]}</span>)}</div>
   </div>
 }
 export function Report({result:r,level,profile,name,invalid,reset,retry,inspect}:{
@@ -74,11 +75,11 @@ export function Report({result:r,level,profile,name,invalid,reset,retry,inspect}
 }){
   const {load,stats,frames}=r
   function download(){
-    const csv=['time_s,frame_ms,triangles,draw_calls,width,height,samples,level,score,valid',...frames.map(f=>
-      [f.time.toFixed(5),f.ms.toFixed(4),f.tris,f.calls,load.width,load.height,load.samples,level+1,invalid?'':r.score,!invalid].join(','))]
+    const csv=['time_s,frame_ms,triangles,draw_calls,width,height,samples,level,score,valid,location',...frames.map(f=>
+      [f.time.toFixed(5),f.ms.toFixed(4),f.tris,f.calls,load.width,load.height,load.samples,level+1,invalid?'':r.score,!invalid,locations[site]].join(','))]
     const a=document.createElement('a')
     a.href=URL.createObjectURL(new Blob([csv.join('\r\n')],{type:'text/csv'}))
-    a.download='nuke-bench-lv'+(level+1)+'-'+load.samples+'x.csv'
+    a.download='nuke-bench-lv'+(level+1)+'-'+load.samples+'x-'+site+'.csv'
     a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),5000)
   }

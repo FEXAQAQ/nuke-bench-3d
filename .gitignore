@@ -4,3 +4,4 @@ dist/
 *.log
 .env*
 test-*.png
+/coastal-flight.webm

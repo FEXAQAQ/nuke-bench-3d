@@ -1,3 +1,4 @@
+import {origin} from './scene'
 import * as T from 'three'
 
 export const profiles=['標準','高負載','極限']
@@ -35,7 +36,18 @@ export function lens(renderer:T.WebGLRenderer){
         vec2 uv=v-dir*shock*.083*cos(ring*27.);
         vec3 col=texture2D(image,uv).rgb;
         float depth=distanceAt(uv);
-        if(depth<690.){
+        if(age<0. && quiet<.5 && depth>10.){
+          vec2 delta=uv-.5;
+          float speed=smoothstep(-4.6,0.,age);
+          vec2 streak=delta*dot(delta,delta)*speed*.023;
+          for(int i=1;i<=5;i++)col+=texture2D(image,uv-streak*float(i)).rgb;
+          col/=6.;
+        }
+        if(age<0. && quiet<.5){
+          float mist=smoothstep(-2.35,-1.85,age)*(1.-smoothstep(-1.85,-1.18,age));
+          col=mix(col,vec3(.79,.85,.9),mist*.36);
+        }
+        if(depth<690. && (age>=-1.2||depth<12.)){
           float occlusion=0.;
           vec2 ray=vec2(1./aspect,1.)*clamp(2.5/depth,.003,.038);
           for(int i=0;i<6;i++){
@@ -81,7 +93,7 @@ export function lens(renderer:T.WebGLRenderer){
     const width=Math.max(1,Math.round(size.x*scale)),height=Math.max(1,Math.round(size.y*scale))
     frame.setSize(width,height)
     const pattern=offsets[profile]
-    uniforms.age.value=running?t:-1
+    uniforms.age.value=running?t:-11
     uniforms.aspect.value=camera.aspect
     uniforms.power.value=.43+.19*level
     uniforms.quiet.value=Number(quiet)
@@ -96,7 +108,7 @@ export function lens(renderer:T.WebGLRenderer){
       renderer.clear()
       renderer.render(scene,camera)
       renderer.setRenderTarget(null)
-      center.set(0,7,16).project(camera).multiplyScalar(.5).addScalar(.5)
+      center.set(0,7,origin).project(camera).multiplyScalar(.5).addScalar(.5)
       renderer.render(screen,cam)
     }
     camera.updateProjectionMatrix()

@@ -1,3 +1,5 @@
+import {intro} from './scene'
+import {origin,site,radiusAt} from './scene'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -120,7 +122,7 @@ export function fleet(scene:T.Scene){
   scene.add(wake)
   const foam=new T.Object3D()
   let lastAge=-1
-  let phase=-4,initial=-4,previous=0,wasRunning=false,idleAngle=0
+  let phase=-intro,initial=-intro,previous=0,wasRunning=false,idleAngle=0
   let restore:(()=>void)|undefined
   return (clock:number,t:number,speed:number,height:number,running:boolean,preview:boolean)=>{
     if(preview&&!restore){
@@ -146,7 +148,7 @@ export function fleet(scene:T.Scene){
     }
     if(running){
       // Return to the same route positions before scoring, regardless of idle time.
-      phase=t+(initial+4)*(1-smooth(t,-4,0))
+      phase=t+(initial+intro)*(1-smooth(t,-intro,0))
     }else{
       idleAngle+=Math.min(.1,clock-previous)/12
       phase=12*Math.sin(idleAngle)
@@ -158,10 +160,10 @@ export function fleet(scene:T.Scene){
     let count=0
     previous=clock
     wasRunning=running
-    const envelope=height*smooth(t,0,.6)*(1-smooth(t,6,10))
+    const envelope=site===0?0:height*smooth(t,0,.6)*(1-smooth(t,6,10))
     // Match the ocean vertex shader at the bow, stern, port and starboard.
     function surface(x:number,z:number){
-      const r=Math.hypot(x,z-16),d=(r-t*speed)*6/speed+.64*Math.sin(x*.33+t)+.41*Math.cos(z* .73-t*2)
+      const r=Math.max(.01,radiusAt(x,z)),d=(r-t*speed)*6/speed+.64*Math.sin(x*.33+t)+.41*Math.cos(z* .73-t*2)
       const wave=Math.exp(-d*d*.13)+.36*Math.exp(-((d+8)**2)*.18)
       return .24*Math.sin(x*.22+z*.28+clock*1.25)+.13*Math.cos(z*.65-clock*1.54)
         +.065*Math.sin(x*1.13-z*.52+clock*2)+envelope*wave*Math.exp(-r*.007)
@@ -170,9 +172,9 @@ export function fleet(scene:T.Scene){
     for(const b of ships){
       const {ship,start,z,size}=b
       const x=start+b.speed*phase
-      const r=Math.hypot(x,z-16)
+      const r=Math.max(.01,radiusAt(x,z))
       if(reset)b.flood=b.drift=b.velocity=b.vy=b.vr=b.vp=0
-      const px=x+b.drift*x/r,pz=z+b.drift*(z-16)/r
+      const px=x+b.drift*x/r,pz=z+b.drift*(z-origin)/r
       const bow=surface(px+7*size,pz),stern=surface(px-7*size,pz)
       const left=surface(px,pz-2*size),right=surface(px,pz+2*size)
       const pitch=Math.atan2(bow-stern,14*size)

@@ -1,3 +1,4 @@
+import {radiusAt} from './scene'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import type {Block} from './physics.worker'
@@ -13,10 +14,9 @@ export function waterfront(scene:T.Scene,blocks:Block[],poses:T.Matrix4[]){
     if(b.car)return []
     const narrow=b.w<3
     const prefix=narrow?'Narrow':'Wide'
-    const radius=Math.hypot(b.x,b.z-16)
     const seed=.5+.5*Math.sin(Math.floor((b.x+1)/9)*72+b.z*5)
     const top=!blocks.some(c=>c.x===b.x&&c.z===b.z&&c.y>b.y)
-    return [{i,b,prefix,radius,seed,top,
+    return [{i,b,prefix,seed,top,
       base:new T.Matrix4().makeTranslation(b.x,b.y,b.z),
       scale:new T.Matrix4().makeScale(b.w/(narrow?5/3:5),b.h/3,1),
       roof:new T.Matrix4().makeTranslation(0,b.h/2,0).scale(new T.Vector3(b.w/(narrow?5/3:5),1,1))}]
@@ -73,7 +73,8 @@ export function waterfront(scene:T.Scene,blocks:Block[],poses:T.Matrix4[]){
   function update(t:number,level:number,step:number){
     if(!active)return
     for(const list of groups.values())for(const mesh of list)mesh.count=0
-    for(const {i,b,prefix,radius,seed,top,base,scale,roof} of records){
+    for(const {i,b,prefix,seed,top,base,scale,roof} of records){
+      const radius=radiusAt(b.x,b.z)
       const pose=t>=0&&step>=0?poses[i]:base
       const age=radius<reach[level]?Math.min(t,step/60)-radius/front[level]:-1
       const ruin=age>.13+.24*seed+.012*b.y && (i%5!==0||level>1)

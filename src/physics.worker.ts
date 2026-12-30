@@ -1,23 +1,25 @@
+import {locate,site,origin,radiusAt} from './scene'
 import {front,reach,wave} from './districts'
 import {shoreDrop} from './coast'
 import R from '@dimforge/rapier3d-compat'
 
 export type Block = {x:number,y:number,z:number,w:number,h:number,d:number,car?:boolean}
-type Message = {id:number,level:number,blocks:Block[],time:number}
+type Message = {location:number,id:number,level:number,blocks:Block[],time:number}
 let world:R.World
 const ground:{body:R.RigidBody,x:number,z:number}[]=[]
 let step=0, generation=-1
 let pieces:ReturnType<typeof piece>[]=[]
 function piece(b:Block,i:number,level:number){
   const {x,y,z,w,h,d}=b
-  const radius=Math.hypot(x,z-16)
+  const radius=radiusAt(x,z)
   const desc=b.car?R.RigidBodyDesc.kinematicPositionBased():R.RigidBodyDesc.fixed()
   const body=world.createRigidBody(desc.setTranslation(x,y,z))
   world.createCollider(R.ColliderDesc.cuboid(w/2,h/2,d/2).setFriction(.6),body)
   const affected=radius<reach[level]
   return {body,radius,affected,blast:false,wet:false,i,car:b.car,origin:x,direction:z===-4?1:-1}
 }
-function reset({id,blocks,level}:Message){
+function reset({id,blocks,level,location}:Message){
+  locate(location)
   world?.free()
   world=new R.World({x:0,y:-17,z:0})
   world.timestep=1/60
@@ -46,7 +48,7 @@ function advance({time,level}:Message){
         const wrap=((next+225)%150)-75
         if(Math.abs(x-wrap)>100)body.setTranslation({x:wrap,y,z},true)
         body.setNextKinematicTranslation({x:wrap,y,z})
-        p.radius=Math.hypot(x,z-16)
+        p.radius=radiusAt(x,z)
         p.affected=p.radius<reach[level]
       }
       if(!p.affected)continue
@@ -56,10 +58,10 @@ function advance({time,level}:Message){
         p.blast=true
         body.setBodyType(R.RigidBodyType.Dynamic,true)
         const speed=(p.car?4:7)+level*1.7
-        body.setLinvel({x:x/radius*speed+Math.sin(i)*3,y:2+i%5,z:-speed*(.4+i%7/10)},true)
+        body.setLinvel({x:x/radius*speed+Math.sin(i)*3,y:2+i%5,z:speed*(z-origin)/Math.max(1,radius)*(.4+i%7/10)},true)
         body.setAngvel({x:-1-i%3,y:Math.cos(i),z:Math.sin(i)*2},true)
       }
-      if(p.blast && !p.wet && t<9 && Math.hypot(x,z-16)<=t*wave[level] && y<8+level*2){
+      if(site!==0 && p.blast && !p.wet && t<9 && radiusAt(x,z)<=t*wave[level] && y<8+level*2){
         p.wet=true
         body.setLinvel({x:x*.22,y:4+level,z:-9-level},true)
         body.setAngvel({x:-3,y:1,z:Math.cos(i)},true)

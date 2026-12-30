@@ -67,3 +67,12 @@
 @media(max-height:700px) and (min-width:801px){
 .config{padding-block:18px}.config h2{margin:15px 0 9px}.switches{margin:16px 0}.models button{min-height:46px}.lobby .primary{height:46px}
 }
+
+.sites{display:flex;gap:5px}
+.sites button[aria-pressed=true]{background:#32291e;border-color:#ac8654;color:var(--accent)}
+@media(min-width:801px) and (max-height:800px){
+.config{padding-block:12px}.config h2{margin:11px 0 6px}.switches{margin:12px 0}.models button{min-height:42px}.models canvas{height:38px}.lobby .primary{height:43px}.lobby footer{margin-top:7px}
+}
+@media(max-width:800px){
+.stage{height:clamp(240px,35dvh,430px)}.config{min-height:calc(100dvh - 56px - clamp(240px,35dvh,430px));padding-block:14px}.config h2{margin:11px 0 6px}
+}

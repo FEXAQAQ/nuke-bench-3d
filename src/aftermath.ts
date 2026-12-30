@@ -1,3 +1,4 @@
+import {radiusAt,site} from './scene'
 import {shoreDrop} from './coast'
 import * as T from 'three'
 import {front,reach,wave} from './districts'
@@ -7,11 +8,11 @@ import {collapseDust} from './dust'
 export function aftermath(scene:T.Scene){
   let seed=817
   const rand=()=> (seed=seed*16807%2147483647)/2147483647
-  const spots:{x:number,z:number,r:number,k:number,size:number}[]=[]
-  for(let x=-336;x<=336;x+=12)for(let z=-12;z>-330;z-=13){
-    const r=Math.hypot(x,z-16)
-    if(r>340 || rand()>(r<90?.52:.22))continue
-    spots.push({x,z,r,k:rand(),size:5+rand()*9})
+  const spots:{x:number,z:number,k:number,size:number}[]=[]
+  for(let x=-336;x<=336;x+=12)for(let z=-12;z>-370;z-=13){
+    const r=Math.hypot(x,z)
+    if(rand()>(r<90?.52:.22))continue
+    spots.push({x,z,k:rand(),size:5+rand()*9})
   }
   const tex=new T.DataTexture(Uint8Array.from({length:65536},()=>rand()*256),256,256,T.RedFormat)
   tex.minFilter=tex.magFilter=T.LinearFilter
@@ -62,7 +63,7 @@ export function aftermath(scene:T.Scene){
   })
   const fragments=Array.from({length:innerWidth<760?480:1700},()=>{
     const x=rand()*146-73,z=-10-rand()*32
-    return {x,z,r:Math.hypot(x,z-16),a:rand(),b:rand(),k:rand()}
+    return {x,z,a:rand(),b:rand(),k:rand()}
   })
   const shard=new T.IcosahedronGeometry(.61)
   const points=shard.attributes.position
@@ -83,7 +84,8 @@ export function aftermath(scene:T.Scene){
     let n=0,billows=0
     const nearest=lights.map(()=>Infinity)
     for(const light of lights)light.intensity=0
-    for(const {x,z,r,k,size} of spots){
+    for(const {x,z,k,size} of spots){
+      const r=radiusAt(x,z)
       const u=t-r/front[level]-.2*k
       if(u<=0 || r>reach[level])continue
       if(shoreDrop(x,z,t,level)>1.35)continue
@@ -111,12 +113,14 @@ export function aftermath(scene:T.Scene){
     if(t>0){
       const clock=Math.max(0,t)
       let count=0
-      for(const {x,z,r,a,b,k} of fragments){
+      for(const {x,z,a,b,k} of fragments){
+        const r=radiusAt(x,z)
+        if(r>reach[level])continue
         const u=clock-r/front[level]-.4*a
         if(u<=0)continue
         const flight=Math.min(u,1.3+2.2*b)
         const h=1.6+Math.max(0,(1.3+2.2*b-flight)*flight*8)
-        const drag=T.MathUtils.smoothstep(clock-r/wave[level],0,1.4)
+        const drag=site===0?0:T.MathUtils.smoothstep(clock-r/wave[level],0,1.4)
         block.position.set(x+(a-.5)*flight*15+x*.18*drag,h,z+(k-.46)*flight*19-drag*12)
         const ground=shoreDrop(block.position.x,block.position.z,t,level)
         block.position.y=Math.max(.08+Math.sin(clock*1.4+x)*.09,h-ground)

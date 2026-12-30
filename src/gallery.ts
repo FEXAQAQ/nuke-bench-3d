@@ -131,6 +131,12 @@ export function gallery(renderer:T.WebGLRenderer){
   buffer.texture.colorSpace=T.SRGBColorSpace
   const props=items.map(({group,length})=>{
     const model=group.clone()
+    model.traverse(child=>{
+      if(child instanceof T.Mesh){
+        child.material.envMap=studio.texture
+        child.material.envMapIntensity=.55
+      }
+    })
     model.rotation.z=Math.PI/2
     model.scale.setScalar(1.4/length)
     return model

@@ -1,3 +1,4 @@
+import {origin,radiusAt} from './scene'
 import * as T from 'three'
 import {front,field} from './coast'
 import {masonry} from './masonry'
@@ -11,7 +12,7 @@ export const wave=[9,13,18,24]
 export const magnification=[1.5,2.25,3,3.8]
 
 export function districts(scene:T.Scene,rand:()=>number,kit:ReturnType<typeof waterfront>){
-  const towers:{x:number,y:number,z:number,h:number,w:number,d:number,color:number,seed:number,r:number}[]=[]
+  const towers:{x:number,y:number,z:number,h:number,w:number,d:number,color:number,seed:number}[]=[]
   const glass=[0x68757d,0x87979c,0x596671,0x758684,0x848c92,0xadb1ae]
   const homes=[0xb3a897,0xa38a79,0xc3bcad,0x8a908d,0x927f70,0xb6b5af]
   const tiles=[0x856456,0x76615b,0x697071,0x917e71,0x777570]
@@ -22,7 +23,7 @@ export function districts(scene:T.Scene,rand:()=>number,kit:ReturnType<typeof wa
     const h=park?2.6:4+(14+cluster*64)*rand()**1.35
     const palette=h>18 || (h>10 && Math.sin(x*.066+z*.02)>0)?glass:homes
     towers.push({x,y:1,z,h,w:6+rand()*4,d:6+rand()*5,
-      color:palette[Math.floor(rand()*palette.length)],seed:rand(),r:Math.hypot(x,z-16)})
+      color:palette[Math.floor(rand()*palette.length)],seed:rand()})
   }
   const mobile=innerWidth<760
   const mat=masonry()
@@ -40,17 +41,19 @@ export function districts(scene:T.Scene,rand:()=>number,kit:ReturnType<typeof wa
   slabs.castShadow=slabs.receiveShadow=true
   scene.add(slabs)
   const obj=new T.Object3D(),tint=new T.Color()
-  let previous=-2,prepared=-1,total=0
+  let previous=-2,prepared=-1,total=0,source=NaN
   let foundations:ReturnType<typeof field>[]=[]
   return (t:number,level:number)=>{
-    if(prepared!==level){
+    if(prepared!==level||source!==origin){
+      source=origin
       foundations=towers.map(({x,z})=>field(x,z,level))
       prepared=level
     }else if(t<0 && previous===-1 || t===previous)return total
     previous=t<0?-1:t
     kit.resetOuter()
     let count=0,affected=0,blocks=0
-    towers.forEach(({x,y,z,h,w,d,color,seed,r},i)=>{
+    towers.forEach(({x,y,z,h,w,d,color,seed},i)=>{
+      const r=radiusAt(x,z)
       const {depth,start}=foundations[i]
       const drop=depth*T.MathUtils.smoothstep(t-start,0,1.1)
       const age=r<=reach[level]?t-r/front[level]:depth>1.65?t-start:-1
@@ -63,7 +66,7 @@ export function districts(scene:T.Scene,rand:()=>number,kit:ReturnType<typeof wa
         const f=T.MathUtils.smoothstep(local,0,.7+seed+.17*j)
         const phase=seed*53+j*3.7
         const angle=f*(.32+Math.abs(Math.sin(phase))*.98)
-        const bearing=Math.atan2(-x,16-z)+Math.cos(phase)*.9
+        const bearing=Math.atan2(-x,origin-z)+Math.cos(phase)*.9
         const spread=f*(j+1)*(.8+seed*2.5)
         const crush=1-f*(.22+.21*seed)
         const half=(Math.cos(angle)*span*crush+Math.sin(angle)*d)*.5
@@ -111,7 +114,7 @@ export function districts(scene:T.Scene,rand:()=>number,kit:ReturnType<typeof wa
       }
     })
     for(let x=-69;x<=72;x+=6)for(let z=-12;z>=-48;z-=12){
-      const r=Math.hypot(x,z-16),age=t-r/front[level]
+      const r=radiusAt(x,z),age=t-r/front[level]
       if(age<=0||age>5||r>=reach[level])continue
       const k=.5+.5*Math.sin(x*14+z)
       obj.rotation.set(0,0,0)

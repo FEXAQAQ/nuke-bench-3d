@@ -20,7 +20,7 @@ try{
    await page.locator('nav').nth(1).locator('button').nth(profile).click()
    await page.locator('.primary').click()
    const start=Date.now()
-   for(const [name,ms] of [['flight',2450],['burst',4770],['wave',7000],['debris',11000]]){
+   for(const [name,ms] of [['flight',3520],['burst',7770],['wave',10000],['debris',14000]]){
      await page.waitForTimeout(Math.max(0,ms-(Date.now()-start)))
      await page.screenshot({path:'test-'+name+'-lv'+index+'.png'})
    }
@@ -85,7 +85,7 @@ try{
  await page.getByRole('button',{name:'標準'}).click()
  await page.getByRole('button',{name:/Tsar Bomba/}).click()
  await page.locator('.primary').click()
- await page.waitForTimeout(5300)
+ await page.waitForTimeout(8650)
  const mobileStats=await page.locator('aside').innerText()
  console.log(mobileStats)
  assert.ok(Number(mobileStats.match(/([\d.]+)K TRIS/)?.[1])<=150)
@@ -95,7 +95,7 @@ try{
  await page.getByLabel(/減弱閃光/).check()
  await page.getByLabel('爆炸音效').uncheck()
  await page.locator('.primary').click()
- await page.waitForTimeout(5500)
+ await page.waitForTimeout(8500)
  await page.screenshot({path:'test-quiet.png'})
  await page.getByText('返回主畫面').waitFor()
  await page.screenshot({path:'test-mobile-report.png'})

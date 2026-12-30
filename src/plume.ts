@@ -1,3 +1,4 @@
+import {origin} from './scene'
 import * as T from 'three'
 
 // Integrate a rotating cap and a turbulent stem in one bounded volume.
@@ -7,14 +8,14 @@ export function plume(root:T.Group,random:()=>number){
   noise.minFilter=noise.magFilter=T.LinearFilter
   noise.wrapS=noise.wrapT=noise.wrapR=T.RepeatWrapping
   noise.needsUpdate=true
-  const uniforms={grain:{value:noise},age:{value:0},head:{value:0},width:{value:0},
+  const uniforms={source:{value:0},grain:{value:noise},age:{value:0},head:{value:0},width:{value:0},
     bounds:{value:new T.Vector3()},eye:{value:new T.Vector3()}}
   const mat=new T.ShaderMaterial({
     transparent:true,depthWrite:true,side:T.BackSide,uniforms,
-    vertexShader:`varying vec3 exitPoint;
+    vertexShader:`uniform float source; varying vec3 exitPoint;
       void main(){
         vec4 p=modelMatrix*vec4(position,1.);
-        exitPoint=p.xyz-vec3(0.,0.,16.);
+        exitPoint=p.xyz-vec3(0.,0.,source);
         gl_Position=projectionMatrix*viewMatrix*p;
       }`,
     fragmentShader:`
@@ -22,7 +23,7 @@ export function plume(root:T.Group,random:()=>number){
       uniform sampler3D grain;
       uniform mat4 projectionMatrix;
       uniform vec3 bounds,eye;
-      uniform float age,head,width;
+      uniform float source,age,head,width;
       varying vec3 exitPoint;
       float field(vec3 p){
         return dot(vec3(texture(grain,p).r,texture(grain,p*2.15).r,texture(grain,p*4.6).r),vec3(.57,.29,.14));
@@ -69,7 +70,7 @@ export function plume(root:T.Group,random:()=>number){
           dist+=stepSize;
         }
         if(sum.a<.025)discard;
-        vec4 clip=projectionMatrix*viewMatrix*vec4(eye+rd*first+vec3(0.,0.,16.),1.);
+        vec4 clip=projectionMatrix*viewMatrix*vec4(eye+rd*first+vec3(0.,0.,source),1.);
         gl_FragDepth=.5+.5*clip.z/clip.w;
         gl_FragColor=vec4(sum.rgb/sum.a,sum.a);
       }`
@@ -83,7 +84,8 @@ export function plume(root:T.Group,random:()=>number){
     uniforms.head.value=Math.max(top,.01)
     uniforms.width.value=Math.max(radius,.01)
     uniforms.eye.value.copy(camera.position)
-    uniforms.eye.value.z-=16
+    uniforms.source.value=origin
+    uniforms.eye.value.z-=origin
     volume.scale.set(1.36*radius,top+radius,1.36*radius)
     uniforms.bounds.value.copy(volume.scale)
   }

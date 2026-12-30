@@ -1,3 +1,4 @@
+import {origin,radiusAt} from './scene'
 import * as T from 'three'
 import {ImprovedNoise} from 'three/addons/math/ImprovedNoise.js'
 
@@ -17,7 +18,7 @@ export function relief(x:number,z:number){
   return ridge*Math.max(12,height)
 }
 export function field(x:number,z:number,level:number){
-  const r=Math.hypot(x,z-16)
+  const r=radiusAt(x,z)
   const edge=1-smooth(r+3*Math.sin(.34*x)+2*Math.sin(z*.4),15,32+level*12)
   const fault=Math.sin(x*.23+z*.35)*Math.cos(z*.64-x*.13)
   const local=edge*((3.8+level*2.5)*(1+.43*fault)+1.3*Math.sin(x*2+z))
@@ -95,9 +96,10 @@ export function coast(scene:T.Scene){
   const mesh=new T.Mesh(grid,material)
   mesh.receiveShadow=true
   scene.add(mesh)
-  let last=-2,prepared=-1
+  let last=-2,prepared=-1,source=NaN
   return (t:number,level:number)=>{
     const frame=t<0?-1:Math.min(300,Math.floor(t*30))
+    if(source!==origin){source=origin;prepared=-1}
     if(frame===last && prepared===level)return
     const rebuild=prepared!==level
     prepared=level

@@ -1,3 +1,5 @@
+import {origin,site,locate,intro} from './scene'
+import {flight} from './flight'
 import {gallery} from './gallery'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -199,21 +201,21 @@ export function world(canvas:HTMLCanvasElement){
     })
   }
   const unit=new T.Vector3(1,1,1)
-  const uniforms={horizon:{value:scene.background},clock:{value:0},age:{value:-1},speed:{value:9},height:{value:6}}
+  const uniforms={source:{value:0},horizon:{value:scene.background},clock:{value:0},age:{value:-1},speed:{value:9},height:{value:6}}
   const material=new T.ShaderMaterial({
     uniforms,side:T.DoubleSide,
     vertexShader:`
-      uniform float clock,age,height,speed;
+      uniform float source,clock,age,height,speed;
       varying float crest;
       varying vec3 p;
       void main(){
         p=position;
-        float r=length(p.xz-vec2(0.,16.));
+        float r=length(p.xz-vec2(0.,source));
         float ripple=.64*sin(p.x*.33+age)+.41*cos(p.z*.73-age*2.);
         float d=(r-age*speed)*6./speed+ripple;
-        float runup=smoothstep(-2.,4.,-p.z)*smoothstep(.25,1.2,age-r/speed)*(1.-smoothstep(6.,10.,age));
+        float runup=step(-2.,source)*smoothstep(-2.,4.,-p.z)*smoothstep(.25,1.2,age-r/speed)*(1.-smoothstep(6.,10.,age));
         float wave=exp(-d*d*.13)+.36*exp(-pow(abs(d+8.),2.)*.18);
-        crest=wave*smoothstep(0.,.6,age)*(1.-smoothstep(6.,10.,age));
+        crest=step(-2.,source)*wave*smoothstep(0.,.6,age)*(1.-smoothstep(6.,10.,age));
         p.y=.24*sin(p.x*.22+p.z*.28+clock*1.25)+.13*cos(p.z*.65-clock*1.54)+.065*sin(p.x*1.13-p.z*.52+clock*2.)+height*crest*exp(-r*.007);
         p.y+=runup*(2.8+.11*height)*exp(-r*.008);
         p.y-=height*.17*exp(-r*.074)*smoothstep(0.,.2,age)*(1.-smoothstep(.2,1.3,age));
@@ -221,7 +223,7 @@ export function world(canvas:HTMLCanvasElement){
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
-      uniform float age,clock;
+      uniform float source,age,clock;
       float waterNoise(vec2 uv){
         vec2 cell=floor(uv),f=fract(uv);
         f=f*f*(3.-2.*f);
@@ -232,6 +234,7 @@ export function world(canvas:HTMLCanvasElement){
       varying float crest;
       varying vec3 p;
       void main(){
+        if(source < -2. && p.z < -1.5)discard;
         vec3 n=normalize(cross(dFdx(p),dFdy(p)));
         vec2 ripples=vec2(waterNoise(p.xz*.81+clock*.77),waterNoise(p.zx*1.15-clock*.82))-.5;
         n=normalize(n+vec3(ripples.x,0.,ripples.y)*.26);
@@ -243,9 +246,9 @@ export function world(canvas:HTMLCanvasElement){
         c=mix(c,vec3(.68,.74,.8),.08+fresnel*.84)+vec3(.44,.4,.36)*glitter;
         c+=.055*n.z+.037*n.x;
         c=mix(c,vec3(.73,.95,1.),.6*(1.-smoothstep(.1,1.6,abs(p.z+.5+ripples.x)))*step(abs(p.x),495.)*(1.-smoothstep(.1,1.,age)));
-        if(age>=0.){
-          vec2 ray=normalize(cameraPosition.xz-vec2(0.,16.));
-          vec2 delta=p.xz-vec2(0.,16.);
+        if(age>=0. && source>=-2.){
+          vec2 ray=normalize(cameraPosition.xz-vec2(0.,source));
+          vec2 delta=p.xz-vec2(0.,source);
           float stripe=abs(dot(delta,vec2(ray.y,-ray.x))+sin(p.z*3.+clock)*1.6);
           vec2 foamUV=(p.xz+vec2(p.y*.41,p.y*.78))*.53;
           float foam=waterNoise(foamUV+clock*.88)+.52*waterNoise(foamUV*3.1-clock)-.78;
@@ -284,6 +287,7 @@ export function world(canvas:HTMLCanvasElement){
   const {preview,props:displayModels}=gallery(renderer)
   payload.add(...displayModels)
   scene.add(aircraft,payload)
+  const track=flight(scene,aircraft,payload,camera)
   const burn=aftermath(scene)
   const effects=eruption(scene,random)
   const sky=scene.background as T.Color
@@ -307,8 +311,8 @@ export function world(canvas:HTMLCanvasElement){
         controls.target.set(4,4,-17)
         camera.position.set(15,9,1)
       }else{
-        controls.target.set(0,1,-10)
-        camera.position.set(34,71,65)
+        controls.target.set(0,1,site===1?-10:origin)
+        camera.position.set(34,site===0?107:71,origin+65)
       }
       controls.update()
     }
@@ -337,17 +341,16 @@ export function world(canvas:HTMLCanvasElement){
       controls.enabled=false
     }
     const smooth=T.MathUtils.smoothstep
-    const intro=smooth(t,-4,-2.7)
-    const dive=smooth(t,-1.5,.05)
+    if(t<0)return
     const pull=smooth(t,.19,3.25)
     const wide=innerWidth<innerHeight?1.5:1
     const size=magnification[level]
     const reveal=smooth(t,3.6,9)
-    const distance=(169-65*dive+(44+level*37)*pull+reveal*(62+level*13))*wide
+    const distance=((site===0?135:104)+(44+level*37)*pull+reveal*(62+level*13))*wide
     const angle=.38+pull*.23+reveal*.47
     const shake=t<0?0:(.6+level*.28)*(Math.exp(-t*3)+.58*Math.exp(-Math.abs(t-.92)*5))
-    camera.position.set(Math.sin(angle)*distance,56-36*dive+pull*(35+level*11)+reveal*size*32+shake*Math.cos(53*t),16+Math.cos(angle)*distance).lerp(saved,1-intro)
-    controls.target.set(-reveal*size*7,38-23*dive+smooth(t,0,2.85)*(size*24-15)+smooth(t,0,.8)*(1-smooth(t,1,3))*level*6+reveal*4,16-reveal*size*10).lerp(target,1-intro)
+    camera.position.set(Math.sin(angle)*distance,(site===0?88:31)+pull*(35+level*11)+reveal*size*32+shake*Math.cos(53*t),origin+Math.cos(angle)*distance)
+    controls.target.set(-reveal*size*7,15+smooth(t,0,2.85)*(size*24-15)+smooth(t,0,.8)*(1-smooth(t,1,3))*level*6+reveal*4,origin-reveal*size*10)
     controls.target.y+=shake*Math.sin(68*t)
     camera.lookAt(controls.target)
   }
@@ -381,40 +384,35 @@ export function world(canvas:HTMLCanvasElement){
       beacon.position.y=1.4-fall
       beacon.rotation.z=Math.min(1.48,fall*.45)
     }
+    uniforms.source.value=origin
     uniforms.clock.value=time
     uniforms.age.value=t
     if(running && ready && !busy && Math.floor(t*60)>step){
       busy=true
-      worker.postMessage({id,time:t,level,blocks:step<0?blocks:undefined})
+      worker.postMessage({id,location:site,time:t,level,blocks:step<0?blocks:undefined})
     }
     cars.forEach((car,i)=>{
       const b=blocks[carStart+i]
       if(running && t>=0 && step>=0)transforms[carStart+i].decompose(car.position,car.quaternion,car.scale)
       else{
         car.rotation.set(0,0,0)
-        car.position.set(((i*31+(running?t+4:time)*6)%150-75)*(i%2?1:-1),b.y,b.z)
+        car.position.set(((i*31+(running?t+intro:time)*6)%150-75)*(i%2?1:-1),b.y,b.z)
       }
     })
-    ring.visible=t<0&&!inspecting
-    ring.scale.setScalar(running?1+Math.min(1,-t/2)*1.1:1)
-    ring.material.color.setHex(running?0xff5029:0xffffff)
-    aircraft.visible=running && t<1&&!inspecting
-    aircraft.position.set(56*(t+2)-34,82+Math.max(0,t+1)**2*9,16)
-    aircraft.rotation.z=.35*Math.max(0,t+1)
-    payload.visible=running && t<0&&!inspecting
-    const fall=Math.max(0,t+2)/2
-    payload.position.set(t<-2?aircraft.position.x:-34*(1-fall)**2,80.65*(1-fall*fall),16)
-    payload.rotation.z=Math.PI/2*(1-fall)
+    ring.visible=!running
+    ring.position.set(0,site===0?18:.3,origin)
     direct(t,running)
+    track(t,running&&!inspecting,reduced)
     weather(camera,time,inspecting?-1:t,level,reduced)
     sail(time,t,uniforms.speed.value,uniforms.height.value,running,inspecting&&t<0)
     const affected=skyline(t,level)
     burn(t,level,time)
     effects(t,level,camera,running&&!inspecting,reduced)
-    const load=composite(scene,camera,t,level,reduced,running&&!inspecting,profile)
+    const load=composite(scene,camera,t,level,reduced,running&&!inspecting,t<-.85?0:profile)
     return {...renderer.info.render,...load,ready:ready&&kit.ready,failed,affected,active,wet,step}
   }
-  function prepare(next:number,quiet=false,workload=0){
+  function prepare(next:number,quiet=false,workload=0,location=1){
+    locate(location)
     if(tracking){
       camera.position.copy(saved)
       controls.target.copy(target)
@@ -430,6 +428,9 @@ export function world(canvas:HTMLCanvasElement){
       tracking=true
       home()
       camera.position.multiplyScalar(.83+next*.29)
+      controls.target.z=origin
+      camera.position.z+=origin
+      if(site===0)camera.position.y+=80
       controls.update()
     }
     id++
@@ -443,12 +444,12 @@ export function world(canvas:HTMLCanvasElement){
     buildings.instanceMatrix.needsUpdate=true
     if(ready){
       busy=true
-      worker.postMessage({id,time:0,level,blocks})
+      worker.postMessage({id,location:site,time:0,level,blocks})
     }
     ocean.geometry.dispose()
     ocean.geometry=water(level)
-    uniforms.height.value=[9,16,23,32][level]
+    uniforms.height.value=site===0?0:[9,16,23,32][level]
     uniforms.speed.value=wave[level]
   }
-  return {home,prepare,render,inspect,preview,state:()=>({ready:ready&&kit.ready,failed})}
+  return {home,prepare,render,inspect,preview,locate,state:()=>({ready:ready&&kit.ready,failed})}
 }

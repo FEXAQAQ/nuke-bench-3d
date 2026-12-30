@@ -1,3 +1,4 @@
+import {intro,locations} from './scene'
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {world} from './world'
@@ -8,6 +9,7 @@ import {sound} from './sound'
 import './style.css'
 
 function App(){
+  const [location,place]=useState(1)
   const [level,select]=useState(1)
   const [quiet,reduce]=useState(matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [audio,enable]=useState(true)
@@ -27,13 +29,14 @@ function App(){
   const resume=useRef<null|(()=>void)>(null)
   const start=useRef(0)
   function begin(){
-    engine.current?.prepare(level,quiet,profile)
+    engine.current?.prepare(level,quiet,profile,location)
     if(audio && window.AudioContext){
       try{stopSound.current=sound(level)}catch{enable(false)}
     }
     generation.current++
     start.current=performance.now()
     warn(false)
+    update(old=>({...old,t:-intro}))
     set('run')
     resume.current?.()
     resume.current=null
@@ -41,7 +44,7 @@ function App(){
   function reset(){
     silence()
     start.current=0
-    engine.current?.prepare(0)
+    engine.current?.prepare(0,false,0,location)
     status({ready:true,affected:0,active:0,wet:0})
     set('idle')
     resume.current?.()
@@ -55,6 +58,7 @@ function App(){
     const invalidate=()=>{if(start.current)warn(true)}
     document.addEventListener('visibilitychange',invalidate)
     window.addEventListener('resize',invalidate)
+    let warmed=false
     let run=0,last=0,stamp=0,frames:Sample[]=[],recent:number[]=[]
     let previous:ReturnType<ReturnType<typeof world>['render']>|undefined
     function tick(now:number){
@@ -68,6 +72,11 @@ function App(){
       if(!start.current&&document.querySelector('.lobby')){
         const state=engine.current!.state()
         if(state.failed){set('physics-error');return}
+        if(state.ready&&!warmed){
+          warmed=true
+          engine.current!.render(now/1000,-intro,true)
+          engine.current!.render(now/1000,-intro,false)
+        }
         if(stamp===0||now-stamp>250){
           stamp=now
           status(old=>old.ready===state.ready?old:{...old,...state})
@@ -75,7 +84,7 @@ function App(){
         requestAnimationFrame(tick)
         return
       }
-      const age=start.current?(now-start.current)/1000-4:-4
+      const age=start.current?(now-start.current)/1000-intro:-intro
       const info=engine.current!.render(now/1000,Math.min(age,10),!!start.current)
       if(info.failed){silence();set('physics-error');return}
       const dt=now-last
@@ -118,31 +127,32 @@ function App(){
     engine3d.inspect(true)
     let frame=0
     function draw(now:number){
-      engine3d.render(now/1000,original.current?-4:10,true)
+      engine3d.render(now/1000,original.current?-intro:10,true)
       frame=requestAnimationFrame(draw)
     }
     frame=requestAnimationFrame(draw)
     return ()=>{cancelAnimationFrame(frame);engine3d.inspect(false)}
   },[mode])
   const running=mode==='run'
+  const onboard=running&&stats.t<0&&!quiet
   return <>
     <canvas id="world"/>
-    {mode!=='idle'&&<header><b>◎</b> NUKE BENCH <em>3D</em></header>}
-    <aside hidden={!running&&mode!=='city'}><strong>{stats.fps.toFixed(1)}</strong> FPS
+    {mode!=='idle'&&!onboard&&<header><b>◎</b> NUKE BENCH <em>3D</em></header>}
+    <aside hidden={onboard||(!running&&mode!=='city')}><strong>{stats.fps.toFixed(1)}</strong> FPS
       <div>{stats.ms.toFixed(1)} ms　·　1% LOW {stats.low.toFixed(0)}</div>
       <div>{(stats.tris/1000).toFixed(1)}K TRIS　 {stats.calls} CALLS</div>
       {running&&<div>{profiles[profile]}　{load}</div>}
       {physics.affected>0 && <div>外圍受損 {physics.affected} 棟</div>}
       {physics.active>0 && <div>衝擊 {physics.active}　湧浪 {physics.wet}</div>}
     </aside>
-    {mode==='idle'&&<Lobby engine={engine} level={level} select={select} profile={profile} choose={choose}
-      audio={audio} enable={enable} quiet={quiet} reduce={reduce} ready={physics.ready} begin={begin} explore={()=>set('city')}/>}
+    {mode==='idle'&&<Lobby location={location} place={place} engine={engine} level={level} select={select} profile={profile} choose={choose}
+      audio={audio} enable={enable} quiet={quiet} reduce={reduce} ready={physics.ready} begin={begin} explore={()=>{engine.current?.locate(location);set('city')}}/>}
     {mode==='city'&&<><button className="back" onClick={()=>set('idle')}>←　返回模型選擇</button><button className="reset" onClick={()=>engine.current?.home()}>↺　重設視角</button></>}
-    {mode!=='idle'&&mode!=='city'&&<section className={mode==='done'?'finished':mode==='inspect'?'tour':running?'playing':''}>
+    {mode!=='idle'&&mode!=='city'&&<section className={mode==='done'?'finished':mode==='inspect'?'tour':running?(onboard?'playing onboard':'playing'):''}>
       {running && <>
-        <small>LV.{level+1}　/　{levels[level]}</small>
-        <h2>{stats.t<0?'場景預熱':'效能測試'}　{Math.max(0,(stats.t<0?0:10)-stats.t).toFixed(1)} s</h2>
-        <progress value={stats.t<0?stats.t+4:stats.t} max={stats.t<0?4:10}/>
+        <small>LV.{level+1}　/　{levels[level]}　·　{locations[location]}</small>
+        <h2>{stats.t<0?quiet?'場景預熱':(stats.t<-5.35?'機腹視角':stats.t<-2.34?'高空投放':stats.t<-1.15?'穿越雲層':'接近地表'):'效能測試'}　{Math.max(0,(stats.t<0?0:10)-stats.t).toFixed(1)} s</h2>
+        <progress value={stats.t<0?stats.t+intro:stats.t} max={stats.t<0?intro:10}/>
         {invalid&&<p>測試環境已變更，本次成績無效</p>}
         <button onClick={reset}>停止測試</button>
       </>}
@@ -152,9 +162,9 @@ function App(){
           <button aria-pressed={before} onClick={()=>{original.current=!before;compare(!before)}}>{before?'看災後':'看原貌'}</button>
         </nav>
         <button className="primary" onClick={()=>set('done')}>返回報告</button></>}
-      {mode==='done'&&report&&<Report inspect={()=>set('inspect')} result={report} profile={profile} level={level} name={levels[level]} invalid={invalid} reset={reset} retry={begin}/>}
-      {mode==='physics-error'&&<><h2>物理引擎載入或執行失敗</h2><button onClick={()=>location.reload()}>重新載入</button></>}
-      {mode==='error'&&<><h2>無法使用 WebGL 2</h2><p>請確認硬體加速已開啟，或重新載入並選擇較低負載。</p><button onClick={()=>location.reload()}>重新載入</button></>}
+      {mode==='done'&&report&&<Report inspect={()=>set('inspect')} result={report} profile={profile} level={level} name={levels[level]+'　·　'+locations[location]} invalid={invalid} reset={reset} retry={begin}/>}
+      {mode==='physics-error'&&<><h2>物理引擎載入或執行失敗</h2><button onClick={()=>window.location.reload()}>重新載入</button></>}
+      {mode==='error'&&<><h2>無法使用 WebGL 2</h2><p>請確認硬體加速已開啟，或重新載入並選擇較低負載。</p><button onClick={()=>window.location.reload()}>重新載入</button></>}
     </section>}
   </>
 }

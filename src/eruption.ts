@@ -1,10 +1,11 @@
+import {origin,site} from './scene'
 import {plume} from './plume'
 import {magnification,wave} from './districts'
 import * as T from 'three'
 
 export function eruption(scene:T.Scene,random:()=>number){
   const root=new T.Group()
-  root.position.z=16
+
   scene.add(root)
   const age={value:0}
   const smoke=plume(root,random)
@@ -26,8 +27,15 @@ export function eruption(scene:T.Scene,random:()=>number){
     spray.setColorAt(i,new T.Color(i%3===0?0xffb02c:i%2?0xe8fbff:0x9fd2dc))
     return [random()*Math.PI*2,random(),random(),random()]
   })
+  let lastSite=-1
   const obj=new T.Object3D()
   return (t:number,level:number,camera:T.Camera,running:boolean,reduced:boolean)=>{
+    if(lastSite!==site){
+      lastSite=site
+      for(let i=0;i<data.length;i++)spray.setColorAt(i,new T.Color(i%3===0?0xffb02c:site===0?0x544235:i%2?0xe8fbff:0x9fd2dc))
+      spray.instanceColor!.needsUpdate=true
+    }
+    root.position.z=origin
     root.visible=running
     if(!running)return
     age.value=Math.max(0,t)
@@ -54,7 +62,7 @@ export function eruption(scene:T.Scene,random:()=>number){
       const speed=spark?10+b*16:4+b*4
       const r=(spark?speed:2+b*4)*u*size
       const y=u*((spark?14:19)+c*17-10*u)
-      const foam=!spark && i%4===1
+      const foam=site!==0&&!spark && i%4===1
       obj.position.set(Math.cos(a)*(foam?t*wave[level]:r),foam?2+c*8*size*Math.exp(-.23*t):y*size,Math.sin(a)*(foam?t*wave[level]:r))
       const w=size*(foam?.34+b*.73:spark?.047:.045+b*.079)
       obj.scale.set(w,foam?w:w*(spark?10:8),w)

@@ -1,3 +1,4 @@
+import {origin} from './scene'
 import * as T from 'three'
 
 export function daylight(scene:T.Scene){
@@ -10,9 +11,9 @@ export function daylight(scene:T.Scene){
   noise.minFilter=noise.magFilter=T.LinearFilter
   noise.wrapS=noise.wrapT=noise.wrapR=T.RepeatWrapping
   noise.needsUpdate=true
-  const clock={value:0}
+  const source={value:0},clock={value:0}
   const dome=new T.Mesh(new T.SphereGeometry(1450,32,16),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{flash,horizon,haze,elapsed,strength,clock,grain:{value:noise}},
+    side:T.BackSide,depthWrite:false,uniforms:{source,flash,horizon,haze,elapsed,strength,clock,grain:{value:noise}},
     vertexShader:`varying vec3 direction;
       void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`
@@ -20,7 +21,7 @@ export function daylight(scene:T.Scene){
       varying vec3 direction;
       uniform sampler3D grain;
       uniform vec3 horizon;
-      uniform float flash,haze,elapsed,strength,clock;
+      uniform float source,flash,haze,elapsed,strength,clock;
       float field(vec3 p){
         return texture(grain,p).r*.54+texture(grain,p*2.1).r*.25+
           texture(grain,p*4.4).r*.14+texture(grain,p*9.2).r*.07;
@@ -37,7 +38,7 @@ export function daylight(scene:T.Scene){
           for(int i=0;i<steps;i++){
             float h=(float(i)+.18+.64*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))/float(steps);
             vec3 p=cameraPosition+ray*((145.+h*92.-cameraPosition.y*.28)/sqrt(ray.y*ray.y+.016));
-            float r=length(p.xz);
+            float r=length(p.xz-vec2(0.,source));
             float wave=max(0.,elapsed-r*.0014);
             float gust=strength*smoothstep(0.,2.1,wave)*(1.-smoothstep(4.,11.,wave));
             p.xz*=1.-gust*.16;
@@ -85,10 +86,12 @@ export function daylight(scene:T.Scene){
       }`
   }))
   vapor.rotation.x=-Math.PI/2
-  vapor.position.z=16
+
   scene.add(vapor)
   return (camera:T.Camera,time:number,t:number,level:number,reduced:boolean)=>{
+    vapor.position.z=origin
     dome.position.copy(camera.position)
+    source.value=origin
     elapsed.value=t
     haze.value=T.MathUtils.smoothstep(t,1.2,6)*(.36+level*.2)
     strength.value=.46+level*.18
