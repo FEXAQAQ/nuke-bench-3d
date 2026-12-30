@@ -1,3 +1,4 @@
+import {shoreDrop} from './coast'
 import * as T from 'three'
 import {front,reach,wave} from './districts'
 
@@ -64,6 +65,7 @@ export function aftermath(scene:T.Scene){
     for(const {x,z,r,k,size} of spots){
       const u=t-r/front[level]-.2*k
       if(u<=0 || r>reach[level])continue
+      if(shoreDrop(x,z,t,level)>1.35)continue
       const height=size*(1.6+k*3)*T.MathUtils.smoothstep(u,0,2.3)
       smoke.setMatrixAt(n++,m.makeScale(size*1.4,height,1).setPosition(x+2*k,2+height/2,z))
     }
@@ -78,6 +80,8 @@ export function aftermath(scene:T.Scene){
         const h=1.6+Math.max(0,(1.3+2.2*b-flight)*flight*8)
         const drag=T.MathUtils.smoothstep(clock-r/wave[level],0,1.4)
         block.position.set(x+(a-.5)*flight*15+x*.18*drag,h,z+(k-.46)*flight*19-drag*12)
+        const ground=shoreDrop(block.position.x,block.position.z,t,level)
+        block.position.y=Math.max(.08+Math.sin(clock*1.4+x)*.09,h-ground)
         block.rotation.set(a*flight*7,k*flight*5,b*flight*8)
         block.scale.set(.24+a,.13+b*.4,.22+k)
         block.updateMatrix()

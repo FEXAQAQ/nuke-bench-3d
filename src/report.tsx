@@ -69,8 +69,8 @@ function Timeline({result,level}:{result:Result,level:number}){
     <div className="key">{events.map((t,i)=><span key={i} style={{color:colors[i]}}>{t.toFixed(1)}s {['爆發','建築衝擊','浪抵岸'][i]}</span>)}</div>
   </div>
 }
-export function Report({result:r,level,profile,name,invalid,reset,retry}:{
-  result:Result,level:number,profile:number,name:string,invalid:boolean,reset:()=>void,retry:()=>void
+export function Report({result:r,level,profile,name,invalid,reset,retry,inspect}:{
+  result:Result,level:number,profile:number,name:string,invalid:boolean,reset:()=>void,retry:()=>void,inspect:()=>void
 }){
   const {load,stats,frames}=r
   function download(){
@@ -100,6 +100,6 @@ export function Report({result:r,level,profile,name,invalid,reset,retry}:{
     </div>
     <div className="params">{load.width} × {load.height}　·　{load.samples} 次取樣 / 幀　·　WebGL 2 {load.hdr?'HDR':'SDR'}　·　10 秒共 {frames.length} 幀　·　峰值 {(r.tris/1e6).toFixed(2)}M 三角面 / {r.calls} 次繪製</div>
     <details><summary>計分方式與比較限制</summary>分數 = 10,000 ×（平均 FPS × 80% + 1% Low × 20%）÷ 60 × 每幀場景取樣像素 ÷ 2,073,600。1% Low 採最慢 1% 幀的平均耗時換算。P99 是第 99 百分位幀時間。這是本站渲染吞吐量指標，請只比較同版本、同級別、同負載及同解析度的結果，分數受螢幕更新率限制。時間軸每 0.25 秒彙整，事件線為預設時刻。</details>
-    <div className="actions"><button onClick={download}>↓　匯出 CSV</button><button onClick={reset}>返回主畫面</button><button className="primary" onClick={retry}>↻　再次測試</button></div>
+    <div className="actions"><button onClick={download}>↓　匯出 CSV</button><button onClick={inspect}>災後巡覽</button><button onClick={reset}>返回主畫面</button><button className="primary" onClick={retry}>↻　再次測試</button></div>
   </div>
 }

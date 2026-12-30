@@ -1,9 +1,11 @@
 import {front,reach,wave} from './districts'
+import {shoreDrop} from './coast'
 import R from '@dimforge/rapier3d-compat'
 
 export type Block = {x:number,y:number,z:number,w:number,h:number,d:number,car?:boolean}
 type Message = {id:number,level:number,blocks:Block[],time:number}
 let world:R.World
+const ground:{body:R.RigidBody,x:number,z:number}[]=[]
 let step=0, generation=-1
 let pieces:ReturnType<typeof piece>[]=[]
 function piece(b:Block,i:number,level:number){
@@ -19,7 +21,14 @@ function reset({id,blocks,level}:Message){
   world?.free()
   world=new R.World({x:0,y:-17,z:0})
   world.timestep=1/60
-  world.createCollider(R.ColliderDesc.cuboid(80,.7,31).setTranslation(0,.7,-31))
+  ground.length=0
+  for(let x=-78;x<81;x+=6)for(let z=-3;z>-60;z-=6){
+    const body=world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(x,-6.6,z))
+    world.createCollider(R.ColliderDesc.cuboid(3,8,3),body)
+    ground.push({body,x,z})
+  }
+  world.createCollider(R.ColliderDesc.cuboid(130,1,40).setTranslation(0,0,-100))
+  world.createCollider(R.ColliderDesc.cuboid(100,1,50).setTranslation(0,-13,10))
   pieces=blocks.map((b,i)=>piece(b,i,level))
   step=0
   generation=id
@@ -27,6 +36,9 @@ function reset({id,blocks,level}:Message){
 function advance({time,level}:Message){
   while(step<Math.floor(time*60)){
     const t=++step/60
+    if(t<4)for(const {body,x,z} of ground){
+      body.setNextKinematicTranslation({x,y:-6.6-shoreDrop(x,z,t,level),z})
+    }
     for(const p of pieces){
       const {body,i}=p
       const {x,y,z}=body.translation()

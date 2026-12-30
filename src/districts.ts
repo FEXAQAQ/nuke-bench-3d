@@ -59,26 +59,41 @@ export function districts(scene:T.Scene,rand:()=>number){
   }),towers.length)
   dust.frustumCulled=false
   scene.add(walls,dust)
+  const slabs=new T.InstancedMesh(box,mat,towers.length*3)
+  slabs.frustumCulled=false
+  slabs.receiveShadow=true
+  scene.add(slabs)
   const obj=new T.Object3D(),tint=new T.Color()
   let previous=-2
   return (t:number,level:number)=>{
     if(t<0 && previous===-1)return 0
     previous=t<0?-1:t
-    let count=0,affected=0
+    let count=0,affected=0,blocks=0
     towers.forEach(({x,y,z,h,w,d,color,seed,r},i)=>{
       const age=r<=reach[level]?t-r/front[level]:-1
       if(age>0)affected++
-      const fall=T.MathUtils.smoothstep(age,0,.8+seed)
-      const angle=fall*(1.04+seed*.52)
-      const length=h*(1-fall*(.43+seed*.44))
-      const offset=Math.sin(angle)*length/2
-      obj.position.set(x+offset*x/r,y+Math.cos(angle)*length/2+Math.sin(angle)*w/2,z+offset*(z-16)/r)
-      obj.rotation.set(-angle,Math.atan2(-x,16-z),0,'YXZ')
-      obj.rotation.y=(obj.rotation.y+(seed-.5)*1.3)*fall
-      obj.scale.set(w,length,d)
-      obj.updateMatrix()
-      walls.setMatrixAt(i,obj.matrix)
-      walls.setColorAt(i,tint.setHex(color).multiplyScalar(1-.44*fall))
+      const segments=age<=0?1:mobile?2:h>20?4:3
+      const span=h/segments
+      const fall=T.MathUtils.smoothstep(age,0,1.3+seed)
+      for(let j=0;j<segments;j++){
+        const local=Math.max(0,age-.11*j)
+        const f=T.MathUtils.smoothstep(local,0,.7+seed+.17*j)
+        const phase=seed*53+j*3.7
+        const angle=f*(.32+Math.abs(Math.sin(phase))*.98)
+        const bearing=Math.atan2(-x,16-z)+Math.cos(phase)*.9
+        const spread=f*(j+1)*(.8+seed*2.5)
+        const half=(Math.cos(angle)*span+Math.sin(angle)*d)*.5
+        const base=Math.max(half+j*f*.55,span*(j+.5)-local*local*9)
+        obj.position.set(x-spread*Math.sin(bearing),y+base,z-spread*Math.cos(bearing))
+        obj.rotation.set(-angle,bearing*f,0,'YXZ')
+        obj.scale.set(w,span,d)
+        obj.updateMatrix()
+        const dest=j===0?walls:slabs
+        const index=j===0?i:blocks++
+        dest.setMatrixAt(index,obj.matrix)
+        dest.setColorAt(index,tint.setHex(color).multiplyScalar(1-(.32+seed*.4)*f))
+      }
+      const length=span
       if(!mobile){
         const high=h>18, cap=high?1.6:.5
         const roof=high?0xe7f6ff:tiles[Math.floor(seed*tiles.length)]
@@ -103,6 +118,9 @@ export function districts(scene:T.Scene,rand:()=>number){
         dust.setMatrixAt(count++,obj.matrix)
       }
     })
+    slabs.count=blocks
+    if(slabs.instanceColor)slabs.instanceColor.needsUpdate=true
+    slabs.instanceMatrix.needsUpdate=true
     dust.count=mobile?Math.min(count,150):count
     walls.instanceColor!.needsUpdate=true
     if(!mobile)roofs.instanceColor!.needsUpdate=crowns.instanceColor!.needsUpdate=true

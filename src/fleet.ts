@@ -73,7 +73,7 @@ export function fleet(scene:T.Scene){
     const ship=new T.Mesh(designs[kind],mat)
     ship.scale.setScalar(size)
     scene.add(ship)
-    return {ship,start,z,size,speed}
+    return {ship,start,z,size,speed,vy:0,vr:0,vp:0,flood:0,roll:0,pitch:0,drift:0,velocity:0}
   })
   // Three sample discs along each keel resolve overlaps without a second physics world.
   const axis=new T.Vector3(1,0,0)
@@ -97,6 +97,12 @@ export function fleet(scene:T.Scene){
       }
     }
   }
+  const wake=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
+    new T.MeshBasicMaterial({transparent:true,opacity:.48,depthWrite:false,color:0xd4fdff}),12*48)
+  wake.frustumCulled=false
+  scene.add(wake)
+  const foam=new T.Object3D()
+  let lastAge=-1
   let phase=-4,initial=-4,previous=0,wasRunning=false,idleAngle=0
   return (clock:number,t:number,speed:number,height:number,running:boolean)=>{
     const smooth=T.MathUtils.smoothstep
@@ -111,6 +117,11 @@ export function fleet(scene:T.Scene){
       idleAngle+=Math.min(.1,clock-previous)/12
       phase=12*Math.sin(idleAngle)
     }
+    const dt=Math.min(.1,Math.max(0,clock-previous))
+    const reset=t<0||lastAge<0
+    const elapsedSim=reset?dt:Math.max(0,t-lastAge)
+    lastAge=t
+    let count=0
     previous=clock
     wasRunning=running
     const envelope=height*smooth(t,0,.6)*(1-smooth(t,6,10))
@@ -118,25 +129,52 @@ export function fleet(scene:T.Scene){
     function surface(x:number,z:number){
       const r=Math.hypot(x,z-16),d=(r-t*speed)*6/speed+.64*Math.sin(x*.33+t)+.41*Math.cos(z* .73-t*2)
       const wave=Math.exp(-d*d*.13)+.36*Math.exp(-((d+8)**2)*.18)
-      return .14*Math.sin(x*.7+clock)*Math.cos(z*1.4+clock)+envelope*wave*Math.exp(-r*.007)
+      return .24*Math.sin(x*.22+z*.28+clock*1.25)+.13*Math.cos(z*.65-clock*1.54)
+        +.065*Math.sin(x*1.13-z*.52+clock*2)+envelope*wave*Math.exp(-r*.007)
+        -height*.17*Math.exp(-r*.074)*smooth(t,0,.2)*(1-smooth(t,.2,1.3))
     }
     for(const b of ships){
       const {ship,start,z,size}=b
       const x=start+b.speed*phase
       const r=Math.hypot(x,z-16)
-      const elapsed=t-r/speed
-      const pushed=height*.62*smooth(elapsed,-.3,1.6)
-      const hit=height*Math.exp(-r*.007)/size
-      const capsize=smooth(hit,10,19)*smooth(elapsed,.15,1.8)
-      const sink=smooth(hit,15,24)*smooth(elapsed,1.6,5.3)
-      const px=x+pushed*x/r,pz=z+pushed*(z-16)/r
+      if(reset)b.flood=b.drift=b.velocity=b.vy=b.vr=b.vp=0
+      const px=x+b.drift*x/r,pz=z+b.drift*(z-16)/r
       const bow=surface(px+7*size,pz),stern=surface(px-7*size,pz)
       const left=surface(px,pz-2*size),right=surface(px,pz+2*size)
       const pitch=Math.atan2(bow-stern,14*size)
       const roll=Math.atan2(left-right,4*size)
-      ship.position.set(px,(bow+stern+left+right)/4-sink*size*8,pz)
-      ship.rotation.set(roll+capsize*2.56*Math.sign(start),(b.speed<0?Math.PI:0)+capsize*.44,pitch-.53*sink,'ZXY')
+      const water=(bow+stern+left+right+2*surface(px,pz))/6
+      const substeps=Math.max(1,Math.ceil(elapsedSim*60))
+      const h=elapsedSim/substeps
+      if(reset){b.roll=roll;b.pitch=pitch;ship.position.y=water}
+      for(let i=0;i<substeps;i++){
+        const ingress=Math.max(0,water-ship.position.y-1.3*size)+Math.max(0,Math.abs(b.roll)-.84)*size
+        b.flood=Math.min(1,b.flood+h*ingress*.52/size)
+        const heel=Math.sign(start)*smooth(b.flood,.17,.86)*2.4
+        b.vy+=h*((water-ship.position.y-7*size*b.flood)*29/size-b.vy*6)
+        b.vp+=h*((pitch-b.pitch-.49*b.flood)*22/size-b.vp*5)
+        b.vr+=h*((roll+heel-b.roll)*19/size-b.vr*4)
+        b.velocity+=h*(Math.max(0,water-.5)*2.1/size-b.velocity*1.7)
+        b.drift+=b.velocity*h
+        ship.position.y+=b.vy*h
+        b.roll+=b.vr*h
+        b.pitch+=b.vp*h
+      }
+      ship.position.x=px
+      ship.position.z=pz
+      ship.rotation.set(b.roll,(b.speed<0?Math.PI:0)+b.flood*.44,b.pitch,'ZXY')
+      if(b.speed && b.flood<.4)for(let j=0;j<48;j++){
+        const u=(j%24+clock*4)%24
+        const fx=px-Math.sign(b.speed)*(7+u*.57)*size
+        const fz=pz+(j<24?-1:1)*(1.45+.16*u+.28*Math.sin(j*33))*size
+        foam.position.set(fx,surface(fx,fz)+.13,fz)
+        foam.scale.set(1.6*size,1,(1-u/24)*size)
+        foam.updateMatrix()
+        wake.setMatrixAt(count++,foam.matrix)
+      }
     }
+    wake.count=count
+    wake.instanceMatrix.needsUpdate=true
     contacts()
   }
 }

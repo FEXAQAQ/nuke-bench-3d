@@ -48,7 +48,7 @@ function App(){
   useEffect(()=>{
     const canvas=document.querySelector('canvas')!
     const error=()=>{silence();start.current=0;set('error')}
-    try{engine.current=world(canvas)}catch{error();return}
+    try{engine.current=world(canvas)}catch(cause){console.error(cause);error();return}
     canvas.addEventListener('webglcontextlost',error)
     const invalidate=()=>{if(start.current)warn(true)}
     document.addEventListener('visibilitychange',invalidate)
@@ -98,11 +98,23 @@ function App(){
     }
     requestAnimationFrame(tick)
   },[])
+  useEffect(()=>{
+    if(mode!=='inspect')return
+    const engine3d=engine.current!
+    engine3d.inspect(true)
+    let frame=0
+    function draw(now:number){
+      engine3d.render(now/1000,10,true)
+      frame=requestAnimationFrame(draw)
+    }
+    frame=requestAnimationFrame(draw)
+    return ()=>{cancelAnimationFrame(frame);engine3d.inspect(false)}
+  },[mode])
   const running=mode==='run'
   return <>
     <canvas/>
     <header><b>◎</b> NUKE BENCH <em>3D</em></header>
-    <aside hidden={mode==='done'}><strong>{stats.fps.toFixed(1)}</strong> FPS
+    <aside hidden={mode==='done'||mode==='inspect'}><strong>{stats.fps.toFixed(1)}</strong> FPS
       <div>{stats.ms.toFixed(1)} ms　·　1% LOW {stats.low.toFixed(0)}</div>
       <div>{(stats.tris/1000).toFixed(1)}K TRIS　 {stats.calls} CALLS</div>
       {running&&<div>{profiles[profile]}　{load}</div>}
@@ -110,7 +122,7 @@ function App(){
       {physics.active>0 && <div>衝擊 {physics.active}　湧浪 {physics.wet}</div>}
     </aside>
     {mode==='idle' && <button className="reset" onClick={()=>engine.current?.home()}>↺　重設視角</button>}
-    <section className={mode==='done'?'finished':running?'playing':''}>
+    <section className={mode==='done'?'finished':mode==='inspect'?'tour':running?'playing':''}>
       {mode==='idle' && <>
         <small>01　/　COASTAL CITY</small>
         <h1>沿海城市壓力測試</h1>
@@ -130,7 +142,10 @@ function App(){
         {invalid&&<p>測試環境已變更，本次成績無效</p>}
         <button onClick={reset}>停止測試</button>
       </>}
-      {mode==='done'&&report&&<Report result={report} profile={profile} level={level} name={levels[level]} invalid={invalid} reset={reset} retry={begin}/>}
+      {mode==='inspect'&&<><small>災後巡覽　·　已隱藏主煙柱</small>
+        <p>拖曳旋轉，右鍵平移，滾輪縮放</p>
+        <button className="primary" onClick={()=>set('done')}>返回報告</button></>}
+      {mode==='done'&&report&&<Report inspect={()=>set('inspect')} result={report} profile={profile} level={level} name={levels[level]} invalid={invalid} reset={reset} retry={begin}/>}
       {mode==='physics-error'&&<><h2>物理引擎載入或執行失敗</h2><button onClick={()=>location.reload()}>重新載入</button></>}
       {mode==='error'&&<><h2>無法使用 WebGL 2</h2><p>請確認硬體加速已開啟，或重新載入並選擇較低負載。</p><button onClick={()=>location.reload()}>重新載入</button></>}
     </section>

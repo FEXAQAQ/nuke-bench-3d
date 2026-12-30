@@ -4,89 +4,63 @@ export function daylight(scene:T.Scene){
   const flash={value:0},haze={value:0}
   const elapsed={value:-1},strength={value:1}
   const horizon={value:scene.background}
+  let seed=127
+  const noise=new T.Data3DTexture(Uint8Array.from({length:64**3},()=>((seed=seed*16807%2147483647)%256)),64,64,64)
+  noise.format=T.RedFormat
+  noise.minFilter=noise.magFilter=T.LinearFilter
+  noise.wrapS=noise.wrapT=noise.wrapR=T.RepeatWrapping
+  noise.needsUpdate=true
+  const clock={value:0}
   const dome=new T.Mesh(new T.SphereGeometry(1450,32,16),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{flash,horizon,haze},
-    vertexShader:`
-      varying float altitude;
-      void main(){
-        altitude=normalize(position).y;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }`,
+    side:T.BackSide,depthWrite:false,uniforms:{flash,horizon,haze,elapsed,strength,clock,grain:{value:noise}},
+    vertexShader:`varying vec3 direction;
+      void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`
-      varying float altitude;
+      precision highp sampler3D;
+      varying vec3 direction;
+      uniform sampler3D grain;
       uniform vec3 horizon;
-      uniform float flash,haze;
+      uniform float flash,haze,elapsed,strength,clock;
+      float field(vec3 p){
+        return texture(grain,p).r*.54+texture(grain,p*2.1).r*.25+
+          texture(grain,p*4.4).r*.14+texture(grain,p*9.2).r*.07;
+      }
       void main(){
-        vec3 upper=mix(vec3(.028,.31,.75),vec3(.026,.033,.08),flash);
-        vec3 sky=mix(horizon,mix(upper,vec3(.079,.062,.058),haze),smoothstep(-.03,.34,altitude));
+        vec3 ray=normalize(direction);
+        vec3 upper=mix(vec3(.025,.21,.58),vec3(.034,.029,.05),flash);
+        vec3 sky=mix(horizon,mix(upper,vec3(.088,.064,.054),haze),smoothstep(.0,.32,ray.y));
+        vec3 sun=normalize(vec3(-.6,.48,-.68));
+        sky+=vec3(1.,.8,.55)*pow(max(dot(ray,sun),0.),25.)*.32*(1.-haze);
+        if(ray.y>.009){
+          vec4 sum=vec4(0.);
+          const int steps=${innerWidth<760?12:26};
+          for(int i=0;i<steps;i++){
+            float h=(float(i)+.18+.64*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))/float(steps);
+            vec3 p=cameraPosition+ray*((145.+h*92.-cameraPosition.y*.28)/sqrt(ray.y*ray.y+.016));
+            float r=length(p.xz);
+            float wave=max(0.,elapsed-r*.0014);
+            float gust=strength*smoothstep(0.,2.1,wave)*(1.-smoothstep(4.,11.,wave));
+            p.xz*=1.-gust*.16;
+            p.xz-=vec2(4.,1.7)*clock;
+            p.y=h*140.+gust*21.*sin(r*.016-wave*2.);
+            vec3 q=p*.000136;
+            float f=field(q)+.065*(texture(grain,q*12.).r-.5);
+            float density=smoothstep(.486,.68,f-.25*pow(abs(h-.46)*2.,2.)-.045*gust);
+            float alpha=1.-exp(-density*7./float(steps));
+            float light=clamp(.65+h*.64-density*.37+(f-field(q+sun*.005))*.95,0.,1.);
+            vec3 c=mix(vec3(.22,.35,.54),vec3(1.,.97,.91),light);
+            c=mix(c,vec3(.16,.127,.105)*light,haze);
+            c=mix(c,vec3(1.,.48,.17)*(1.4-h),flash);
+            sum+=vec4(c,1.)*alpha*(1.-sum.a);
+          }
+          sky+=smoothstep(.017,.122,ray.y)*(sum.rgb-sky*sum.a);
+        }
         gl_FragColor=vec4(sky,1.);
         #include <colorspace_fragment>
       }`
   }))
-  dome.renderOrder=-10
+  dome.renderOrder=20
   scene.add(dome)
-
-  // Separate seed keeps the benchmark's city and explosion layout unchanged.
-  let seed=1241
-  const rand=()=> (seed=seed*16807%2147483647)/2147483647
-  const clouds=new T.InstancedMesh(new T.IcosahedronGeometry(1,innerWidth<760?0:1),new T.ShaderMaterial({
-    uniforms:{flash,elapsed,strength,haze},
-    vertexShader:`
-      uniform float elapsed,strength;
-      varying float light;
-      varying float depth;
-      void main(){
-        vec3 center=instanceMatrix[3].xyz;
-        vec3 offset=mat3(instanceMatrix)*position;
-        vec2 dir=normalize(center.xz);
-        float delay=(length(center.xz)-480.)*.004;
-        float t=max(0.,elapsed-delay);
-        float push=strength*smoothstep(0.,1.8,t)*(1.-smoothstep(3.,12.,t));
-        float ripple=sin(t*3.+center.x*.044+center.z*.025)*push;
-        center.xz+=dir*(push*175.+ripple*36.);
-        center.y+=push*48.+ripple*27.;
-        offset.xz*=1.+push*.65;
-        offset.y*=1.-push*.63;
-        offset.xz+=dir*offset.y*push;
-        vec4 p=modelViewMatrix*vec4(center+offset,1.);
-        depth=-p.z;
-        light=clamp(position.y*.52+.48-position.x*.13,0.,1.);
-        gl_Position=projectionMatrix*p;
-      }`,
-    fragmentShader:`
-      varying float light;
-      varying float depth;
-      uniform float flash,haze;
-      void main(){
-        vec3 c=mix(vec3(.49,.71,.88),vec3(1.,.99,.94),smoothstep(.02,.74,light));
-        c=mix(c,vec3(.54,.8,.96),.47*smoothstep(640.,1200.,depth));
-        c=mix(c,mix(vec3(1.,.5,.23),vec3(.19,.18,.24),light),flash);
-        gl_FragColor=vec4(mix(c,vec3(.115,.086,.08),haze),1.);
-        #include <colorspace_fragment>
-      }`
-  }),192)
-  const puff=new T.Object3D()
-  let i=0
-  for(let layer=0;layer<2;layer++){
-    for(let j=0;j<12;j++){
-      const angle=(j+layer*.33+rand()*.15)*Math.PI*2/12
-      const radius=635+layer*225+rand()*60
-      const base=109+rand()*45+layer*3
-      const width=49+rand()*49
-      for(let k=0;k<8;k++){
-        const u=(k-3.5)/3.5
-        const h=(1-u*u)*width*(.11+rand()*.24)+6
-        const offset=u*width
-        puff.position.set(Math.sin(angle)*radius+Math.cos(angle)*offset,
-          base+h*.63,Math.cos(angle)*radius-Math.sin(angle)*offset+rand()*20)
-        puff.scale.set(width*(.24+rand()*.18),h,width*.32)
-        puff.rotation.set(rand()*.24,angle,rand()*.32-.16)
-        puff.updateMatrix()
-        clouds.setMatrixAt(i++,puff.matrix)
-      }
-    }
-  }
-  scene.add(clouds)
   // A tapered, translucent sheet avoids seams between overlapping puffs.
   const opacity={value:0}
   const vapor=new T.Mesh(new T.RingGeometry(.82,1.17,160,5),new T.ShaderMaterial({
@@ -126,7 +100,6 @@ export function daylight(scene:T.Scene){
       vapor.scale.set(r,r,1.4+t*.6)
       opacity.value=.68*T.MathUtils.smoothstep(t,.45,1.25)*(1-T.MathUtils.smoothstep(t,2,5.5))
     }
-    // Partial parallax keeps nearby clouds clear of orbit and flyover paths.
-    clouds.position.set(camera.position.x*.66+50*Math.sin(time*.021),0,camera.position.z*.66)
+    clock.value=time
   }
 }

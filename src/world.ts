@@ -5,6 +5,7 @@ import type { Block } from './physics.worker'
 import { districts, wave, magnification } from './districts'
 import { eruption } from './eruption'
 import { aftermath } from './aftermath'
+import {coast,shoreDrop} from './coast'
 import { lens } from './lens'
 import { daylight } from './sky'
 import { fleet } from './fleet'
@@ -56,18 +57,19 @@ export function world(canvas:HTMLCanvasElement){
     if(!batches.has(g)) batches.set(g,[])
     batches.get(g)!.push([new T.Matrix4().makeScale(w,h,d).setPosition(x,y,z),new T.Color(color)])
   }
-  add(0,-2,-31,160,6,62,0xeac78e)
-  add(0,.6,-32,160,1.4,60,0x84bc86)
-  add(0,1.3,-5,160,.1,4,0x485768)
-  for(let x=-78;x<80;x+=4) add(x,1.37,-5,2,.02,.12,0xffedbe)
+  batches.set(cube,[])
+  const terrain=coast(scene)
+  const props:{geometry:T.BufferGeometry,index:number,x:number,z:number}[]=[]
+  function shoreProp(x:number,y:number,z:number,w:number,h:number,d:number,c:number,g:T.BufferGeometry=cube){
+    add(x,y,z,w,h,d,c,g)
+    props.push({geometry:g,index:batches.get(g)!.length-1,x,z})
+  }
   const blocks:Block[]=[]
   const parts:{index:number,local:T.Matrix4,body:number}[]=[]
   for(let x=-72;x<=72;x+=9){
-    add(x,1.32,-32,2.5,.08,50,0x586571)
     for(let z=-12;z>-55;z-=9){
       if(x===-18 && z===-12)continue
       const a=x+4.5,h=2+random()**2*(Math.abs(a)<21?23:11)
-      add(a,1.34,z,6.3,.14,8.4,0xc6c8b8)
       const color=[0xffedd5,0x9eb9ca,0xe2ac83,0xdde6e7,0x7098ad][Math.floor(random()*5)]
       const floors=Math.ceil(h/3.5),height=h/floors
       for(let f=0;f<floors;f++){
@@ -104,16 +106,18 @@ export function world(canvas:HTMLCanvasElement){
       }
     }
     for(const a of [x+2,x+6]){
-      add(a,2,-2.5,.24,1.6,.24,0x754833)
-      add(a,3,-2.5,1,1.4,1,0x339560,rock)
+      shoreProp(a,2,-2.5,.24,1.6,.24,0x754833)
+      shoreProp(a,3,-2.5,1,1.4,1,0x339560,rock)
     }
   }
   for(const x of [-32,23,36]){
-    add(x,1,6,3,.4,14,0xbb7a47)
-    for(let i=1;i<14;i+=3)for(const s of [-1,1])add(x+s*1.4,.5,i,.33,2,.33,0x674638)
+    shoreProp(x,1,6,3,.4,14,0xbb7a47)
+    for(let i=1;i<14;i+=3)for(const s of [-1,1])shoreProp(x+s*1.4,.5,i,.33,2,.33,0x674638)
   }
-  add(23,0,13,3,1.6,3,0x637984,rock)
+  shoreProp(23,0,13,3,1.6,3,0x637984,rock)
+  let beacon:T.Group|undefined
   new GLTFLoader().load('/lighthouse.glb',({scene:model})=>{
+    beacon=model
     model.position.set(23,1.4,13)
     scene.add(model)
   })
@@ -139,7 +143,8 @@ export function world(canvas:HTMLCanvasElement){
   }
   ridge.setAttribute('color',colors)
   scene.add(new T.Mesh(ridge,new T.MeshStandardMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide})))
-  add(0,-2,-190,990,6,379.8,0x85ae55)
+  add(0,-2,-221,990,6,318,0x85ae55)
+  for(const sign of [-1,1])add(sign*288,-2,-31,414,6,62,0x85ae55)
   for(let z=-18.5;z>-376;z-=13){
     const split=z>-60
     for(const sign of [-1,1])add(sign*(split?286:245),1.04,z,split?409:490,.06,1.7,0x354657)
@@ -186,12 +191,14 @@ export function world(canvas:HTMLCanvasElement){
     }
   }
   const skyline=districts(scene,random)
+  const meshes=new Map<T.BufferGeometry,T.InstancedMesh>()
   let buildings!:T.InstancedMesh
   for(const [geometry,list] of batches){
     const mesh=new T.InstancedMesh(geometry,new T.MeshStandardMaterial({flatShading:true}),list.length)
     list.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
     scene.add(mesh)
     mesh.receiveShadow=true
+    meshes.set(geometry,mesh)
     if(geometry===cube)buildings=mesh
   }
   const cars=Array.from({length:14},(_,i)=>{
@@ -244,9 +251,9 @@ export function world(canvas:HTMLCanvasElement){
         float runup=smoothstep(-2.,4.,-p.z)*smoothstep(.25,1.2,age-r/speed)*(1.-smoothstep(6.,10.,age));
         float wave=exp(-d*d*.13)+.36*exp(-pow(abs(d+8.),2.)*.18);
         crest=wave*smoothstep(0.,.6,age)*(1.-smoothstep(6.,10.,age));
-        p.y=.14*sin(p.x*.7+clock)*cos(p.z*1.4+clock)+height*crest*exp(-r*.007);
+        p.y=.24*sin(p.x*.22+p.z*.28+clock*1.25)+.13*cos(p.z*.65-clock*1.54)+.065*sin(p.x*1.13-p.z*.52+clock*2.)+height*crest*exp(-r*.007);
         p.y+=runup*(2.8+.11*height)*exp(-r*.008);
-        p.xz+=p.xz==vec2(0.,16.)?vec2(0.):normalize(p.xz-vec2(0.,16.))*crest*height*.19;
+        p.y-=height*.17*exp(-r*.074)*smoothstep(0.,.2,age)*(1.-smoothstep(.2,1.3,age));
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
@@ -262,10 +269,16 @@ export function world(canvas:HTMLCanvasElement){
       varying vec3 p;
       void main(){
         vec3 n=normalize(cross(dFdx(p),dFdy(p)));
-        vec3 c=mix(vec3(.025,.33,.58),vec3(.06,.79,.8),exp(-abs(p.z)*.065)+crest*.6);
-        c+=.23*n.z+.16*n.x;
-        c=mix(c,vec3(.95,1.,1.),max(smoothstep(.6,.98,crest),.55*step(abs(p.z),.6)*step(abs(p.x),495.)));
-        c*=vec3(.45,.72,.86);
+        vec2 ripples=vec2(waterNoise(p.xz*.81+clock*.77),waterNoise(p.zx*1.15-clock*.82))-.5;
+        n=normalize(n+vec3(ripples.x,0.,ripples.y)*.26);
+        vec3 eye=normalize(cameraPosition-p);
+        float fresnel=pow(1.-clamp(dot(n,eye),0.,1.),3.);
+        vec3 reflection=reflect(-eye,n);
+        float glitter=pow(max(0.,dot(reflection,normalize(vec3(-.6,.48,-.68)))),96.);
+        vec3 c=mix(vec3(.019,.18,.31),vec3(.065,.58,.57),exp(-abs(p.z)*.043)+crest*.26);
+        c=mix(c,vec3(.52,.74,.85),fresnel*.64)+vec3(.58,.54,.48)*glitter;
+        c+=.12*n.z+.07*n.x;
+        c=mix(c,vec3(.73,.95,1.),.6*(1.-smoothstep(.1,1.6,abs(p.z+.5+ripples.x)))*step(abs(p.x),495.)*(1.-smoothstep(.1,1.,age)));
         if(age>=0.){
           vec2 ray=normalize(cameraPosition.xz-vec2(0.,16.));
           vec2 delta=p.xz-vec2(0.,16.);
@@ -285,7 +298,7 @@ export function world(canvas:HTMLCanvasElement){
       }`
   })
   function water(level:number){
-    const n=(innerWidth<760?[60,76,92,104]:[180,260,335,360])[level]
+    const n=(innerWidth<760?[60,74,86,94]:[180,260,335,360])[level]
     const grid=new T.PlaneGeometry(480,480,n,n).rotateX(-Math.PI/2)
     // Concentrate vertices near the coast while keeping the distant horizon.
     const pos=grid.attributes.position
@@ -320,6 +333,18 @@ export function world(canvas:HTMLCanvasElement){
   const fog=scene.fog
   const saved=new T.Vector3(),target=new T.Vector3()
   let reduced=false,tracking=false,profile=0
+  let inspecting=false
+  function inspect(on:boolean){
+    inspecting=on
+    controls.enabled=on
+    controls.enablePan=on
+    controls.minDistance=on?10:38
+    if(on){
+      controls.target.set(0,1,-10)
+      camera.position.set(34,71,65)
+      controls.update()
+    }
+  }
   function direct(t:number,running:boolean){
     if(!running && tracking){
       controls.enabled=true
@@ -329,14 +354,14 @@ export function world(canvas:HTMLCanvasElement){
       tracking=false
     }
     fog.density=.00138-(reduced?0:.00052*T.MathUtils.smoothstep(t,1,6)*magnification[level]/3.8)
-    const haze=T.MathUtils.smoothstep(t,1,6)*(.32+.16*level)
+    const haze=inspecting?0:T.MathUtils.smoothstep(t,1,6)*(.32+.16*level)
     const impact=t<0?0:Math.exp(-t*.48)*(reduced?.35:1)
     fog.density+=.00064*haze
     ambient.intensity=1.48-impact*1.16-haze*.94
     sun.intensity=2.3-impact*1.99-haze*1.62
     sky.setHex(0x94cae7).lerp(new T.Color(0x2f2439),impact).lerp(new T.Color(0x76584a),haze)
     fog.color.setHex(0xa7cee4).lerp(new T.Color(0x71434a),impact).lerp(new T.Color(0x8c6852),haze)
-    if(!running || reduced)return
+    if(!running || reduced || inspecting)return
     if(!tracking){
       tracking=true
       saved.copy(camera.position)
@@ -361,6 +386,21 @@ export function world(canvas:HTMLCanvasElement){
   const dummy=new T.Object3D()
   function render(time:number,t:number,running:boolean){
     if(t>=0 && !reduced)t-=Math.min(.095,Math.max(0,t-.085))*(1-T.MathUtils.smoothstep(t,.18,1))
+    terrain(t,level)
+    for(const {x,z,index,geometry} of props){
+      const source=batches.get(geometry)![index][0]
+      const drop=shoreDrop(x,Math.min(z,0),t,level)
+      tmp.makeRotationZ(Math.sin(x+z)*Math.min(1.5,drop*.6)).multiply(source)
+      tmp.setPosition(x,source.elements[13]-drop,z)
+      const mesh=meshes.get(geometry)!
+      mesh.setMatrixAt(index,tmp)
+      mesh.instanceMatrix.needsUpdate=true
+    }
+    if(beacon){
+      const fall=shoreDrop(23,0,t,level)
+      beacon.position.y=1.4-fall
+      beacon.rotation.z=Math.min(1.48,fall*.45)
+    }
     uniforms.clock.value=time
     uniforms.age.value=t
     if(running && ready && !busy && Math.floor(t*60)>step){
@@ -386,18 +426,32 @@ export function world(canvas:HTMLCanvasElement){
     payload.position.set(t<-2?aircraft.position.x:-34*(1-fall)**2,80.65*(1-fall*fall),16)
     payload.rotation.z=Math.PI/2*(1-fall)
     direct(t,running)
-    weather(camera,time,t,level,reduced)
+    weather(camera,time,inspecting?-1:t,level,reduced)
     sail(time,t,uniforms.speed.value,uniforms.height.value,running)
     const affected=skyline(t,level)
     burn(t,level)
-    effects(t,level,camera,running,reduced)
-    const load=composite(scene,camera,t,level,reduced,running,profile)
+    effects(t,level,camera,running&&!inspecting,reduced)
+    const load=composite(scene,camera,t,level,reduced,running&&!inspecting,profile)
     return {...renderer.info.render,...load,ready,failed,affected,active,wet,step}
   }
   function prepare(next:number,quiet=false,workload=0){
+    if(tracking){
+      camera.position.copy(saved)
+      controls.target.copy(target)
+      controls.enabled=true
+      controls.update()
+      tracking=false
+    }
     profile=workload
     reduced=quiet
-    if(quiet){saved.copy(camera.position);target.copy(controls.target);tracking=true;home();camera.position.multiplyScalar(.83+next*.29);controls.update()}
+    if(quiet){
+      saved.copy(camera.position)
+      target.copy(controls.target)
+      tracking=true
+      home()
+      camera.position.multiplyScalar(.83+next*.29)
+      controls.update()
+    }
     id++
     level=next
     busy=false
@@ -415,5 +469,5 @@ export function world(canvas:HTMLCanvasElement){
     uniforms.height.value=[9,16,23,32][level]
     uniforms.speed.value=wave[level]
   }
-  return {home,prepare,render}
+  return {home,prepare,render,inspect}
 }

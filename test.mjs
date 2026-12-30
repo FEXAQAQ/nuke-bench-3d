@@ -46,6 +46,10 @@ try{
    assert.match(await page.locator('aside').textContent(),/外圍受損 [1-9]\d* 棟/)
    assert.deepEqual(errors,[])
    console.log(await page.locator('body').innerText())
+   await page.getByText('災後巡覽').click()
+   await page.waitForTimeout(550)
+   await page.screenshot({path:'test-coast-'+index+'.png'})
+   await page.getByText('返回報告').click()
    if(process.env.RETRY){
      await page.getByText('再次測試').click()
      await page.waitForTimeout(800)
