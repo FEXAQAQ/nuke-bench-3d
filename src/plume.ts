@@ -47,7 +47,7 @@ export function plume(root:T.Group,random:()=>number){
           vec3 q=(p-vec3(0.,head,0.))/width;
           float r=length(q.xz);
           float cap=1.-length(q*vec3(1.,1.64,1.));
-          float stem=.23+.17*pow(1.-min(1.,p.y/head),3.)-r;
+          float stem=mix(.23,.084,smoothstep(120.,740.,width))+.12*pow(1.-min(1.,p.y/head),3.)-r;
           float shape=max(cap,min(stem,-q.y));
           if(shape>-.31){
             float roll=atan(q.y,r-.61);
@@ -55,12 +55,17 @@ export function plume(root:T.Group,random:()=>number){
             uv+=vec3(q.x*cos(roll),sin(roll),q.z*cos(roll))*smoothstep(-.85,-.1,q.y)*1.55;
             float f=field(uv/64.)+.15*(texture(grain,uv*.117).r-.5);
             float density=smoothstep(-.06,.22,shape+(f-.5)*.81);
+            density*=smoothstep(-.12,.35,1.-r)*mix(1.,.75+.25*smoothstep(.0,.12,p.y/head),smoothstep(120.,740.,width));
             float alpha=1.-exp(-density*stepSize*14./width);
             if(alpha>.025)first=min(first,dist);
             float heat=1.14-age*.17+(f-.5)*2.14-.41*q.y-.36*r+.16*shape;
             heat-=max(0.,-q.y-.25)*.81;
             vec3 ash=mix(vec3(.018,.013,.019),vec3(.21,.19,.17),
               clamp(.43+.39*q.y-.24*q.x+.76*(f-.5),.0,1.));
+            float cold=smoothstep(160.,1300.,width);
+            float sunlit=clamp(.49+.57*q.y-.28*q.x+(f-field(uv/64.+vec3(-.013,.014,.004)))*1.9,0.,1.);
+            ash=mix(ash,mix(vec3(.052,.063,.087),vec3(.86,.8,.72),sunlit),cold);
+            heat-=cold*.9;
             vec3 c=mix(ash,vec3(1.1,.064,.005),smoothstep(.05,.49,heat));
             c=mix(c,vec3(2.7,.64,.018),smoothstep(.46,.94,heat));
             c=mix(c,vec3(4.,2.8,1.18),smoothstep(.87,1.38,heat));

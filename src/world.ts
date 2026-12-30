@@ -1,3 +1,5 @@
+import {metropolis} from './metro'
+import {wideShot,metre} from './catalog'
 import {origin,site,locate,intro} from './scene'
 import {flight} from './flight'
 import {gallery} from './gallery'
@@ -21,6 +23,8 @@ export function world(canvas:HTMLCanvasElement){
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(45,1,.5,1600)
   scene.background = new T.Color(0xc4cbd1)
   const weather=daylight(scene)
+  const suburbs=metropolis(scene)
+  let modelId=0,panorama=false
   scene.fog = new T.FogExp2(0xbac1c5,.00186)
   const controls = new OrbitControls(camera,canvas)
   controls.enablePan=false
@@ -28,8 +32,15 @@ export function world(canvas:HTMLCanvasElement){
   controls.minDistance=38
   controls.maxDistance=640
   function home(){
+    controls.maxDistance=640
     controls.target.set(0,19,-27)
     camera.position.set(87,62,137).multiplyScalar(innerWidth<innerHeight?1.45:1)
+    controls.update()
+  }
+  function overview(){
+    controls.maxDistance=10000
+    controls.target.set(0,0,-1250)
+    camera.position.set(1810,3870,Math.max(3160,4600/camera.aspect))
     controls.update()
   }
   function resize(){
@@ -297,11 +308,17 @@ export function world(canvas:HTMLCanvasElement){
   let inspecting=false
   function inspect(on:boolean,view=0){
     inspecting=on
+    panorama=on&&view===4
     controls.enabled=on
     controls.enablePan=on
     controls.minDistance=on?10:38
+    controls.maxDistance=panorama?90000:640
     if(on){
-      if(view===2){
+      if(panorama){
+        const height=wideShot(modelId,10)||2250
+        controls.target.set(0,height*.44,origin)
+        camera.position.set(height*.42,height*.66,origin+height*1.64*Math.max(1,.86/camera.aspect))
+      }else if(view===2){
         controls.target.set(0,25,-475)
         camera.position.set(115,142,-305)
       }else if(view===1){
@@ -403,15 +420,52 @@ export function world(canvas:HTMLCanvasElement){
     ring.position.set(0,site===0?18:.3,origin)
     direct(t,running)
     track(t,running&&!inspecting,reduced)
-    weather(camera,time,inspecting?-1:t,level,reduced)
+    const full=panorama||running&&!inspecting&&!reduced
+    const cloud=full?wideShot(modelId,t):0
+    if(cloud>0&&!panorama){
+      const zoom=Math.max(1,.92/camera.aspect)
+      camera.position.x+=cloud*.47*zoom
+      camera.position.y+=cloud*.64
+      camera.position.z+=cloud*1.53*zoom
+      controls.target.y+=cloud*.475
+      camera.lookAt(controls.target)
+    }
+    const distance=camera.position.distanceTo(controls.target)
+    const regional=T.MathUtils.smoothstep(distance,480,1340)
+    const far=Math.max(1600,distance*3.6)
+    camera.far=far
+    camera.near=Math.max(.5,distance/140)
+    camera.updateProjectionMatrix()
+    fog.density=T.MathUtils.lerp(fog.density,.32/Math.max(distance,600),regional)
+    fog.color.lerp(new T.Color(0xaac2cd),regional)
+    suburbs(distance)
+    if(regional>0){
+      sun.intensity=T.MathUtils.lerp(sun.intensity,3.3,regional)
+      ambient.intensity=T.MathUtils.lerp(ambient.intensity,1.47,regional)
+    }
+    ocean.visible=distance<2700
+    weather(camera,time,inspecting?-1:t,level,reduced,regional)
     sail(time,t,uniforms.speed.value,uniforms.height.value,running,inspecting&&t<0)
     const affected=skyline(t,level)
     burn(t,level,time)
-    effects(t,level,camera,running&&!inspecting,reduced)
+    effects(t,level,camera,running&&(!inspecting||panorama&&cloud>0),reduced,cloud)
     const load=composite(scene,camera,t,level,reduced,running&&!inspecting,t<-.85?0:profile)
+    const ruler=document.getElementById('ruler')
+    if(ruler){
+      const point=new T.Vector3(0,0,origin)
+      const foot=point.clone().project(camera)
+      const high=point.setY(10000/metre).project(camera)
+      const size=(high.y-foot.y)*50
+      ruler.hidden=cloud<3500||size<4||size>55||foot.y<-.94||foot.y>.8
+      if(!ruler.hidden){
+        ruler.style.bottom=(foot.y+1)*50+'%'
+        ruler.style.height=size+'%'
+      }
+    }
     return {...renderer.info.render,...load,ready:ready&&kit.ready,failed,affected,active,wet,step}
   }
-  function prepare(next:number,quiet=false,workload=0,location=1){
+  function prepare(next:number,quiet=false,workload=0,location=1,model=next){
+    modelId=model
     locate(location)
     if(tracking){
       camera.position.copy(saved)
@@ -435,7 +489,7 @@ export function world(canvas:HTMLCanvasElement){
     }
     id++
     level=next
-    displayModels.forEach((model,i)=>{model.visible=i===next})
+    displayModels.forEach((model,i)=>{model.visible=i===modelId})
     busy=false
     step=-1
     active=wet=0
@@ -451,5 +505,5 @@ export function world(canvas:HTMLCanvasElement){
     uniforms.height.value=site===0?0:[9,16,23,32][level]
     uniforms.speed.value=wave[level]
   }
-  return {home,prepare,render,inspect,preview,locate,state:()=>({ready:ready&&kit.ready,failed})}
+  return {home,overview,prepare,render,inspect,preview,locate,state:()=>({ready:ready&&kit.ready,failed})}
 }

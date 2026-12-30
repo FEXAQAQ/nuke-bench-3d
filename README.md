@@ -17,6 +17,21 @@ npm.cmd run dev -- --host 127.0.0.1 --port 5180
 
 開啟 http://127.0.0.1:5180/ 。點選四個等級可切換遊戲用示意模型，外觀和比例經過美術調整。拖曳模型旋轉，滾輪縮放。鍵盤聚焦模型後可用方向鍵旋轉，Home 鍵重設。右上角「預覽城市」可進入場景自由觀看。選擇負載後按「開始測試」。高負載可能增加發熱與耗電，可隨時停止。
 
+## 歷史核試與比例尺
+
+「歷史核試 Top 10」按已引爆試驗的公開當量排序，Mt 代表百萬噸 TNT 當量。名稱包含試驗代號，部分裝置沒有空投型號。模型與飛行鏡頭為遊戲造型，並未重建歷史投放過程。保留經典四款，兩組重疊兩項，共十二個選項。
+
+排名參考 [UNSCEAR 2000 附錄 C](https://moruroa.assemblee.pf/medias/pdf/UNSCEAR%202000%20annexe%20c.pdf#page=50) 與 [Johnston 蘇聯核試資料庫](https://www.johnstonsarchive.net/nuclear/tests/min-ntestsUSSR.html)。Test 174 的紀錄有差異，這裡採 Johnston 的 20 Mt。當量只用於史料顯示與排序。
+
+「預覽城市 → 都會區全景」可查看全區。以每場景單位 3.5 公尺換算，原有市中心寬約 3.36 公里，外圍地形網格約 23.8 × 11.9 公里，含水域與山地。外圍樓群為遠景模型，未逐棟計算碰撞與破壞。比例尺對應煙柱中心軸上自地面向上的 10 公里投影，視角變化會影響長度。
+
+歷史前十的最後一段以縮時方式呈現雲高。啟用減弱動態時可在結算後按「災後巡覽 → 全景」觀看。資料來源與取值如下。
+
+- [Tsar Bomba](https://www.kas.de/en/web/multilateraler-dialog-wien/to-the-third-nuclear-age-a-timeline/detail/-/content/udssr-testet-die-zar-bombe) 約 67 公里。
+- [Castle Bravo](https://www.osti.gov/opennet/servlets/purl/16376973-tHM7cx/16376973.pdf#page=7) 採上界 40 公里，[Castle Romeo](https://www.osti.gov/opennet/servlets/purl/16380885-g1vuWf/16380885.pdf#page=263) 約 37.5 公里。
+- [Ivy Mike](https://www.energy.gov/sites/default/files/edg/media/NTS_History.pdf#page=95) 採約十分鐘時的 25 英里，約 40.2 公里。
+- 另外六項統一使用 40 公里示意高度。各資料的取樣時間不同，雲寬、形狀、成長時間與地面衝擊均為美術演出。四個跑分等級沿用既有演算法。比較分數時也請選相同模型及鏡頭選項。
+
 ## 測試方式
 
 首頁可選城市中心、沿海（預設）或海面上。投放位置會寫入報告與 CSV。每輪 17 秒，開場 7 秒後取樣 10 秒。平均 FPS 為 1000 除以平均幀間隔毫秒數，1% Low 以最慢 1% 的平均幀間隔換算。以 requestAnimationFrame 計時，受螢幕刷新率和瀏覽器限制。請固定視角、視窗大小和負載比較。切換分頁或調整視窗會標示無效。四級設定調整水面網格、振幅與粒子數量，僅供視覺展示，無真實災害預測用途。

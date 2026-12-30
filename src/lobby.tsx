@@ -1,10 +1,11 @@
+import {catalog,ranking,cloudLabel,metroWidth} from './catalog'
 import {intro,locations} from './scene'
-import {useLayoutEffect,useRef} from 'react'
+import {useLayoutEffect,useRef,useState} from 'react'
 import {profiles} from './lens'
 import type {world} from './world'
 import './lobby.css'
 
-export const levels=['W54','Little Boy','Castle Bravo','Tsar Bomba']
+export const levels=catalog.map(v=>v.name)
 type Options={
   location:number,place:(i:number)=>void
   engine:React.RefObject<ReturnType<typeof world>|null>
@@ -13,6 +14,9 @@ type Options={
   ready:boolean,begin:()=>void,explore:()=>void
 }
 export function Lobby({location,place,engine,level,select,profile,choose,audio,enable,quiet,reduce,ready,begin,explore}:Options){
+  const [archive,setArchive]=useState(level>=4)
+  const item=catalog[level]
+  const choices=archive?ranking:[0,1,2,3]
   const frame=useRef<HTMLCanvasElement>(null)
   const reset=useRef(()=>{})
   const thumb=useRef<HTMLElement>(null)
@@ -25,7 +29,7 @@ export function Lobby({location,place,engine,level,select,profile,choose,audio,e
         const app=engine.current
         if(!app)return render()
         if(refresh){
-          thumb.current?.querySelectorAll('canvas').forEach((el,i)=>app.preview(el,i,.28,.15,1))
+          thumb.current?.querySelectorAll('canvas').forEach((el,i)=>app.preview(el,Number(el.dataset.id),.28,.15,1))
           refresh=false
         }
         app.preview(canvas,level,yaw,tilt,zoom)
@@ -55,7 +59,7 @@ export function Lobby({location,place,engine,level,select,profile,choose,audio,e
     }
     render()
     return ()=>{cancelAnimationFrame(id);resize.disconnect()}
-  },[level,engine])
+  },[level,engine,archive])
   return <main className="lobby">
     <div className="mast">
       <div className="wordmark"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M16 2 29 9.5v13L16 30 3 22.5v-13Z"/><path d="M9 20V11l14 10v-9"/></svg>NUKE BENCH <i>3D</i></div>
@@ -63,8 +67,9 @@ export function Lobby({location,place,engine,level,select,profile,choose,audio,e
     </div>
     <div className="deck">
       <div className="stage">
-        <div className="caption" aria-live="polite"><div className="kicker">LV. 0{level+1}　 /　模型預覽</div>
-          <div className="model-name">{levels[level]}</div></div>
+        <div className="caption" aria-live="polite"><div className="kicker">{archive?'TOP '+(ranking.indexOf(level)+1):'LV. 0'+(item.tier+1)}　 /　模型預覽</div>
+          <div className="model-name">{levels[level]}</div>
+          {item.mt&&<div className="spec">{item.nation} · {item.year}　{item.mt} Mt　/　{cloudLabel(level)}</div>}</div>
         <div className="object"><canvas ref={frame} tabIndex={0} aria-label={levels[level]+' 3D 示意模型，可用方向鍵旋轉'}/></div>
         <div className="tools">
           <svg viewBox="0 0 24 24"><path d="M5 17C-2 13 2 7 12 7s14 6 7 10c-2 1-4 1.5-8 1.5m3-3-3 3 3 3M12 3v9"/></svg>
@@ -75,11 +80,16 @@ export function Lobby({location,place,engine,level,select,profile,choose,audio,e
       </div>
       <div className="config">
         <div className="config-title"><h1>沿海城市壓力測試</h1><i>{intro+10} 秒</i></div>
-        <h2>選擇核彈</h2>
-        <nav className="models" ref={thumb} aria-label="選擇核彈">{levels.map((name,i)=>
-          <button key={name} aria-pressed={level===i} onClick={()=>select(i)}>
-            <i>0{i+1}</i><canvas className="mini" aria-hidden="true"/><span>{name}</span><div className="choice"/>
+        <div className="loads sites archive-tabs">
+          <button aria-pressed={!archive} onClick={()=>{setArchive(false);if(level>=4)select(3)}}>經典四款</button>
+          <button aria-pressed={archive} onClick={()=>{setArchive(true);if(!item.mt)select(3)}}>歷史核試 Top 10</button>
+        </div>
+        <nav className={'models'+(archive?' archive':'')} ref={thumb} aria-label="選擇核彈">{choices.map((id,i)=>
+          <button key={id} aria-pressed={level===id} onClick={()=>select(id)}>
+            <i>{String(i+1).padStart(2,'0')}</i><canvas data-id={id} className="mini" aria-hidden="true"/><span>{levels[id]}</span>
+            {archive?<i className="yield">{catalog[id].mt} Mt</i>:<div className="choice"/>}
           </button>)}</nav>
+        {archive&&<div className="history">依實測當量排名 · 都會區寬 {metroWidth} km · 縮時演出</div>}
         <h2>投放位置</h2>
         <div className="loads sites" role="group" aria-label="投放位置">{locations.map((v,i)=><button key={v} aria-pressed={location===i} onClick={()=>place(i)}>{v}</button>)}</div>
         <h2>渲染負載 <i>{['原生尺寸 · 最高 300 萬像素','369 萬像素 × 2','829 萬像素 × 4'][profile]}</i></h2>

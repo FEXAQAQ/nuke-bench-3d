@@ -1,15 +1,17 @@
+import {catalog} from './catalog'
 import * as T from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 
 // Stylised display props in arbitrary units. Each outline is framed independently.
-function exhibit(i:number){
+function exhibit(index:number){
+  const i=catalog[index].shape
   const group=new T.Group()
   const shell=new T.Group()
   group.add(shell)
   shell.rotation.z=Math.PI/2
   const radius=[1.12,.79,1.04,.82][i]
-  const length=[1.67,2.76,2.36,3.15][i]
-  const body=[0xc9c1a4,0x425151,0x998675,0xd2d4cf][i]
+  const length=[1.67,2.76,2.36,3.15][i]*(index<4?1:[.82,1.03,.93,1.08][index%4])
+  const body=[0xc9c1a4,0x425151,0x998675,0xd2d4cf,0x728792,0xc0af8b,0xa19c8d,0x5d6965,0x886952,0x889aab,0xb89a73,0x808283][index]
   const material=(color:number,metalness=.5,roughness=.39)=>new T.MeshStandardMaterial({color,metalness,roughness})
   const paint=material(body,.53,.49),steel=material(0x808589,.86,.29),dark=material(0x22282c,.76),gold=material(0xe5a548,.31)
   const trim=i===3?material(0x9c4934):gold
@@ -71,6 +73,11 @@ function exhibit(i:number){
       ring((nose+end)/2+f,radius+.022,.065,i===0?dark:steel)
     }
   }
+  if(index>=4){
+    const accent=material([0xa54335,0x25343e,0xefd3a1,0xaf6d38][index%4])
+    for(let j=0;j<1+index%3;j++)ring(end+.32+j*.084,radius+.014,.043,accent)
+    if(index%2===0)ring((nose+end)/2-.27,radius+.015,.12,accent)
+  }
   if(i!==0){
     const tip=radius*(i===2?1.04:1.27)
     for(let k=0;k<4;k++){
@@ -94,7 +101,7 @@ function exhibit(i:number){
   const ctx=mark.getContext('2d')!
   ctx.fillStyle=i===1?'#e0dec7':'#212729'
   ctx.font='bold 184px Arial'
-  ctx.fillText('0'+(i+1),80,245)
+  ctx.fillText(index>=4?catalog[index].name.replace('Test ','').slice(0,3).toUpperCase():String(index+1).padStart(2,'0'),80,245)
   ctx.font='600 47px monospace'
   ctx.fillText('NB   /   SERIES',90,325)
   for(let j=0;j<54;j++)ctx.fillRect(90+j*8,355,1+rand()*6,32)
@@ -118,7 +125,7 @@ export function gallery(renderer:T.WebGLRenderer){
   scene.environmentIntensity=.59
   room.dispose()
   pmrem.dispose()
-  const items=[0,1,2,3].map(exhibit)
+  const items=catalog.map((_,i)=>exhibit(i))
   const light=(x:number,y:number,z:number,color:number,power:number)=>{
     const l=new T.DirectionalLight(color,power)
     l.position.set(x,y,z)

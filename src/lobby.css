@@ -76,3 +76,35 @@
 @media(max-width:800px){
 .stage{height:clamp(240px,35dvh,430px)}.config{min-height:calc(100dvh - 56px - clamp(240px,35dvh,430px));padding-block:14px}.config h2{margin:11px 0 6px}
 }
+.archive-tabs{margin:16px 0 10px}
+.models.archive{max-height:clamp(175px,30vh,354px);overflow-y:auto;scrollbar-color:#9c805b #191b1f;scrollbar-width:thin;padding-right:3px}
+.models.archive button{flex:none;gap:10px;padding:0 10px;min-height:43px}
+.models.archive canvas{width:46px;height:34px}
+.archive .yield{margin-left:auto;white-space:nowrap}
+.spec,.history{font:12px/1.5 system-ui;color:#c7cdd1;margin-top:10px}
+.spec{font-size:14px}
+.history{font-size:11px}
+.scale-note{position:fixed;bottom:var(--pad);right:var(--pad);background:#10161ddd;padding:12px 16px;border-radius:7px;color:#ffe0ac;font-size:12px}
+@media(max-width:800px){
+.models.archive{display:grid;grid-template-columns:1fr 1fr;max-height:142px}
+.models.archive button{display:flex;flex-direction:row;gap:5px;padding:6px;min-height:40px}
+.models.archive canvas{display:none}
+.models.archive span,.models.archive i{font-size:10px}
+.spec{margin-top:3px;font-size:11px}.archive-tabs{margin-top:9px}
+.scale-note{top:100px;bottom:auto;font-size:10px}
+}
+
+.back.regional{left:auto;right:calc(var(--pad) + 140px)}
+@media(max-width:620px){.back.regional{right:var(--pad);font-size:11px;padding:10px}}
+.models.archive{display:grid;grid-template-columns:1fr 1fr;gap:5px;max-height:none;padding:0}
+.models.archive button{display:flex;gap:6px;min-width:0;min-height:clamp(32px,4.8vh,48px);padding:4px 7px}
+.models.archive span{font:600 clamp(11px,.86vw,14px) "Segoe UI",Arial;white-space:nowrap}
+.models.archive i{font-size:10px}
+.models.archive canvas{display:none}
+@media(min-width:801px) and (max-width:1200px){.models.archive button{gap:4px;padding:3px 4px}.models.archive span{font-size:11px}}
+@media(max-width:800px){.models.archive button{min-height:31px;padding:3px;gap:4px}.models.archive span{font-size:10px}}
+@media(max-width:360px){.archive .yield{display:none}}
+
+#ruler{position:fixed;left:7%;width:12px;border:1px solid #ffe0aa;border-right:0;box-shadow:-1px 0 2px #0005;color:#fff0d5;white-space:nowrap;pointer-events:none;font:600 12px monospace;text-shadow:0 1px 4px #000;z-index:1}
+#ruler:not([hidden]){display:flex;align-items:center;padding-left:10px}
+@media(max-width:800px){#ruler{left:3%}.scale-note{top:126px}}

@@ -11,9 +11,9 @@ export function daylight(scene:T.Scene){
   noise.minFilter=noise.magFilter=T.LinearFilter
   noise.wrapS=noise.wrapT=noise.wrapR=T.RepeatWrapping
   noise.needsUpdate=true
-  const source={value:0},clock={value:0}
+  const farView={value:0},source={value:0},clock={value:0}
   const dome=new T.Mesh(new T.SphereGeometry(1450,32,16),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{source,flash,horizon,haze,elapsed,strength,clock,grain:{value:noise}},
+    side:T.BackSide,depthWrite:false,uniforms:{farView,source,flash,horizon,haze,elapsed,strength,clock,grain:{value:noise}},
     vertexShader:`varying vec3 direction;
       void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`
@@ -21,7 +21,7 @@ export function daylight(scene:T.Scene){
       varying vec3 direction;
       uniform sampler3D grain;
       uniform vec3 horizon;
-      uniform float source,flash,haze,elapsed,strength,clock;
+      uniform float farView,source,flash,haze,elapsed,strength,clock;
       float field(vec3 p){
         return texture(grain,p).r*.54+texture(grain,p*2.1).r*.25+
           texture(grain,p*4.4).r*.14+texture(grain,p*9.2).r*.07;
@@ -56,6 +56,8 @@ export function daylight(scene:T.Scene){
           }
           sky+=smoothstep(.017,.122,ray.y)*(sum.rgb-sky*sum.a);
         }
+        vec3 upperSky=mix(vec3(.53,.65,.74),vec3(.013,.046,.11),smoothstep(-.18,.22,ray.y));
+        sky=mix(sky,upperSky,farView);
         gl_FragColor=vec4(sky,1.);
         #include <colorspace_fragment>
       }`
@@ -88,12 +90,14 @@ export function daylight(scene:T.Scene){
   vapor.rotation.x=-Math.PI/2
 
   scene.add(vapor)
-  return (camera:T.Camera,time:number,t:number,level:number,reduced:boolean)=>{
+  return (camera:T.Camera,time:number,t:number,level:number,reduced:boolean,regional:number)=>{
+    farView.value=regional
     vapor.position.z=origin
     dome.position.copy(camera.position)
+    dome.scale.setScalar((camera as T.PerspectiveCamera).far/1600)
     source.value=origin
     elapsed.value=t
-    haze.value=T.MathUtils.smoothstep(t,1.2,6)*(.36+level*.2)
+    haze.value=(1-regional)*T.MathUtils.smoothstep(t,1.2,6)*(.36+level*.2)
     strength.value=.46+level*.18
     flash.value=t<0?0:Math.exp(-t*.48)*(reduced?.23:1)
     vapor.visible=t>.45 && t<5.5

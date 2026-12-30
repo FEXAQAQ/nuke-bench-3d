@@ -1,3 +1,4 @@
+import {catalog} from './catalog'
 import {site,origin,locations} from './scene'
 import {useState} from 'react'
 import {front,wave} from './districts'
@@ -70,13 +71,13 @@ function Timeline({result,level}:{result:Result,level:number}){
     <div className="key">{events.map((t,i)=><span key={i} style={{color:colors[i]}}>{t.toFixed(1)}s {(site===0?['爆發','地表下陷']:['爆發','建築衝擊','浪抵岸'])[i]}</span>)}</div>
   </div>
 }
-export function Report({result:r,level,profile,name,invalid,reset,retry,inspect}:{
-  result:Result,level:number,profile:number,name:string,invalid:boolean,reset:()=>void,retry:()=>void,inspect:()=>void
+export function Report({result:r,model,level,profile,name,invalid,reset,retry,inspect}:{
+  result:Result,model:number,level:number,profile:number,name:string,invalid:boolean,reset:()=>void,retry:()=>void,inspect:()=>void
 }){
   const {load,stats,frames}=r
   function download(){
-    const csv=['time_s,frame_ms,triangles,draw_calls,width,height,samples,level,score,valid,location',...frames.map(f=>
-      [f.time.toFixed(5),f.ms.toFixed(4),f.tris,f.calls,load.width,load.height,load.samples,level+1,invalid?'':r.score,!invalid,locations[site]].join(','))]
+    const csv=['time_s,frame_ms,triangles,draw_calls,width,height,samples,level,score,valid,location,model',...frames.map(f=>
+      [f.time.toFixed(5),f.ms.toFixed(4),f.tris,f.calls,load.width,load.height,load.samples,level+1,invalid?'':r.score,!invalid,locations[site],catalog[model].name].join(','))]
     const a=document.createElement('a')
     a.href=URL.createObjectURL(new Blob([csv.join('\r\n')],{type:'text/csv'}))
     a.download='nuke-bench-lv'+(level+1)+'-'+load.samples+'x-'+site+'.csv'

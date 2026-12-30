@@ -11,7 +11,7 @@ export function lens(renderer:T.WebGLRenderer){
     generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter
   })
   const size=new T.Vector2(),center=new T.Vector3()
-  const uniforms={image:{value:frame.texture},depthMap:{value:frame.depthTexture},center:{value:center},aspect:{value:1},
+  const uniforms={clip:{value:new T.Vector2()},image:{value:frame.texture},depthMap:{value:frame.depthTexture},center:{value:center},aspect:{value:1},
     age:{value:-1},power:{value:0},quiet:{value:0},weight:{value:1}}
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     depthTest:false,depthWrite:false,uniforms,transparent:true,blending:T.AdditiveBlending,
@@ -20,9 +20,10 @@ export function lens(renderer:T.WebGLRenderer){
       varying vec2 v;
       uniform sampler2D image;
       uniform sampler2D depthMap;
+      uniform vec2 clip;
       float distanceAt(vec2 p){
         float z=texture2D(depthMap,p).r;
-        return 800./(1600.-z*1599.5);
+        return clip.x*clip.y/(clip.y-z*(clip.y-clip.x));
       }
       uniform vec3 center;
       uniform float aspect,age,power,quiet,weight;
@@ -93,6 +94,7 @@ export function lens(renderer:T.WebGLRenderer){
     const width=Math.max(1,Math.round(size.x*scale)),height=Math.max(1,Math.round(size.y*scale))
     frame.setSize(width,height)
     const pattern=offsets[profile]
+    uniforms.clip.value.set(camera.near,camera.far)
     uniforms.age.value=running?t:-11
     uniforms.aspect.value=camera.aspect
     uniforms.power.value=.43+.19*level

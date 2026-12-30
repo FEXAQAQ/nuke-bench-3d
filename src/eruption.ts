@@ -29,7 +29,7 @@ export function eruption(scene:T.Scene,random:()=>number){
   })
   let lastSite=-1
   const obj=new T.Object3D()
-  return (t:number,level:number,camera:T.Camera,running:boolean,reduced:boolean)=>{
+  return (t:number,level:number,camera:T.Camera,running:boolean,reduced:boolean,cloud:number)=>{
     if(lastSite!==site){
       lastSite=site
       for(let i=0;i<data.length;i++)spray.setColorAt(i,new T.Color(i%3===0?0xffb02c:site===0?0x544235:i%2?0xe8fbff:0x9fd2dc))
@@ -46,10 +46,11 @@ export function eruption(scene:T.Scene,random:()=>number){
     const size=magnification[level]
     const burst=1-Math.exp(-t*5)
     const rise=1-Math.exp(-t*.36)
-    const top=size*(7*burst+39*rise)
-    const radius=size*(9*burst+14*rise)
+    const close=1-T.MathUtils.smoothstep(cloud,100,5200)
+    const top=close*size*(7*burst+39*rise)+cloud*(1-.46/1.64)
+    const radius=close*size*(9*burst+14*rise)+cloud*.46
     glow.position.y=top*.55
-    halo.visible=!reduced
+    halo.visible=!reduced&&cloud<300
     halo.position.y=top
     halo.quaternion.copy(camera.quaternion)
     halo.scale.setScalar(radius*6+28)
