@@ -45,3 +45,11 @@ section.playing.onboard{left:0;bottom:0;width:100%;border:0;border-radius:0;box-
 .onboard progress{height:2px;accent-color:#eebc77;margin:8px 0 0}
 .tour nav{display:grid;grid-template-columns:repeat(4,1fr)} .tour nav button:last-child{grid-column:span 4;color:#ffcb86;border-color:#ffcb8680}
 .scrub{display:flex;align-items:center;gap:12px;color:#8debd8;font:12px monospace;margin:-4px 0 12px}.scrub button{flex:none;padding:5px 12px;color:#8debd8}.scrub input{flex:1;min-width:0;accent-color:#68dec8}.tour p{min-height:18px}
+.movie{position:fixed;bottom:var(--pad);left:50%;transform:translateX(-50%);width:min(680px,100% - 26px);border:1px solid #fff3;border-radius:15px;background:#061521ea;backdrop-filter:blur(14px);padding:13px 17px;box-shadow:0 8px 30px #0004}
+.movie>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.movie>div+div{margin-top:10px}
+.movie small{display:block;letter-spacing:1px;color:#ffd193}
+.movie span,.movie output{color:#c7d6de;font:12px monospace;white-space:nowrap}
+.movie button{flex:none;padding:8px 12px}
+.movie button.film-audio{font-size:11px;white-space:nowrap;padding:4px 7px}.movie input{flex:1;min-width:0;accent-color:#ffc27e}
+@media(max-width:720px){.movie{padding:12px}.movie>div{gap:7px}.movie button{padding:8px}.movie small{letter-spacing:0}.actions{flex-wrap:wrap}}

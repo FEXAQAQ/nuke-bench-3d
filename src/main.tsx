@@ -1,3 +1,4 @@
+import {Cinema} from './cinema'
 import {compact} from './bench'
 import {catalog,cloudLabel,metroWidth} from './catalog'
 import {intro,locations} from './scene'
@@ -21,6 +22,11 @@ function App(){
   const stopSound=useRef<(()=>void)|null>(null)
   function silence(){stopSound.current?.();stopSound.current=null}
   const [mode,set]=useState('idle')
+  const movie=useRef(false)
+  function showFilm(){
+    movie.current=true
+    set('movie')
+  }
   const [before,compare]=useState(false)
   const original=useRef(false)
   const [angle,view]=useState(0)
@@ -90,6 +96,7 @@ function App(){
     let run=0,last=0,stamp=0,frames:Sample[]=[],recent:number[]=[]
     let previous:ReturnType<ReturnType<typeof world>['render']>|undefined
     function tick(now:number){
+      if(movie.current){requestAnimationFrame(tick);return}
       if(run!==generation.current){
         run=generation.current
         frames=[]
@@ -206,7 +213,7 @@ function App(){
   return <>
     <canvas id="world"/>
     {(running||mode==='inspect')&&<div id="ruler" hidden>10 km</div>}
-    {mode!=='idle'&&!onboard&&<header><b>◎</b> NUKE BENCH <em>3D</em></header>}
+    {mode!=='idle'&&mode!=='movie'&&!onboard&&<header><b>◎</b> NUKE BENCH <em>3D</em></header>}
     <aside hidden={onboard||(!running&&mode!=='city')}><strong>{stats.fps.toFixed(1)}</strong> FPS
       <div>{stats.ms.toFixed(1)} ms　·　1% LOW {stats.low.toFixed(0)}</div>
       <div>{(stats.tris/1000).toFixed(1)}K TRIS　 {stats.calls} CALLS</div>
@@ -214,10 +221,12 @@ function App(){
       {physics.affected>0 && <div>外圍受損 {physics.affected} 棟</div>}
       {physics.active>0 && <div>衝擊 {physics.active}　湧浪 {physics.wet}</div>}
     </aside>
-    {mode==='idle'&&<Lobby official={official} standard={standard} location={location} place={place} engine={engine} level={model} select={select} profile={profile} choose={choose}
+    {mode==='idle'&&<Lobby movie={showFilm} official={official} standard={standard} location={location} place={place} engine={engine} level={model} select={select} profile={profile} choose={choose}
       audio={audio} enable={enable} quiet={quiet} reduce={reduce} ready={physics.ready} begin={begin} explore={()=>{engine.current?.locate(location);set('city')}}/>}
     {mode==='city'&&<><button className="back" onClick={()=>{engine.current?.home();set('idle')}}>←　返回模型選擇</button><button className="back regional" onClick={()=>engine.current?.overview()}>都會區全景 · {metroWidth} km</button><button className="reset" onClick={()=>engine.current?.home()}>↺　重設視角</button></>}
-    {mode!=='idle'&&mode!=='city'&&<section className={mode==='done'?'finished':mode==='inspect'?'tour':running?(onboard?'playing onboard':'playing'):''}>
+    {mode==='movie'&&<Cinema audio={audio&&!official} engine={engine.current!} model={model} location={location} quiet={quiet} back={!!resume.current}
+      exit={()=>{movie.current=false;set(resume.current?'done':'idle')}}/>}
+    {mode!=='idle'&&mode!=='city'&&mode!=='movie'&&<section className={mode==='done'?'finished':mode==='inspect'?'tour':running?(onboard?'playing onboard':'playing'):''}>
       {running && <>
         {!quiet&&catalog[model].mt&&stats.t%10>6.5&&<div className="scale-note">縮時全景　·　都會區寬 {metroWidth} km　·　{cloudLabel(model)}</div>}
         <small>{official?'正式 '+Math.min(6,Math.floor(Math.max(0,stats.t)/10)+1)+'/6 · ':''}LV.{level+1}　/　{levels[model]}　·　{locations[location]}</small>
@@ -240,7 +249,7 @@ function App(){
           <button aria-pressed={before} onClick={()=>{scrub(10);original.current=!before;compare(!before)}}>{before?'看災後':'看原貌'}</button>
         </nav>
         <button className="primary" onClick={()=>set('done')}>返回報告</button></>}
-      {mode==='done'&&report&&<Report inspect={()=>set('inspect')} result={report} model={model} profile={profile} level={level} name={levels[model]+'　·　'+locations[location]} invalid={invalid} reset={reset} retry={begin}/>}
+      {mode==='done'&&report&&<Report movie={showFilm} inspect={()=>set('inspect')} result={report} model={model} profile={profile} level={level} name={levels[model]+'　·　'+locations[location]} invalid={invalid} reset={reset} retry={begin}/>}
       {mode==='physics-error'&&<><h2>物理引擎載入或執行失敗</h2><button onClick={()=>window.location.reload()}>重新載入</button></>}
       {mode==='error'&&<><h2>無法使用 WebGL 2</h2><p>請確認硬體加速已開啟，或重新載入並選擇較低負載。</p><button onClick={()=>window.location.reload()}>重新載入</button></>}
     </section>}

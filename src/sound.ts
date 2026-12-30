@@ -6,6 +6,10 @@ import {front,wave} from './districts'
 export function sound(level:number){
   const ctx=new AudioContext()
   void ctx.resume()
+  const master=effects(ctx,level)
+  return ()=>{master.gain.setTargetAtTime(0,ctx.currentTime,.009);setTimeout(()=>void ctx.close(),55)}
+}
+function effects(ctx:BaseAudioContext,level:number){
   const master=ctx.createGain(),limit=ctx.createDynamicsCompressor()
   master.gain.value=.49
   limit.threshold.value=-12
@@ -91,5 +95,34 @@ export function sound(level:number){
     hit(shore+.12,510,.98,1.8)
     layer('bandpass',[[shore,1500],[shore+3,580]],[[shore,0],[shore+.78,.52],[shore+5,0]],.32,.44)
   }
-  return ()=>{master.gain.setTargetAtTime(0,ctx.currentTime,.009);setTimeout(()=>void ctx.close(),55)}
+  return master
+}
+
+// Render the existing effect layers once so that seeks do not retrigger past cues.
+export function movieSound(level:number){
+  const offline=new OfflineAudioContext(2,17*44100,44100)
+  effects(offline,level)
+  const ctx=new AudioContext()
+  void ctx.resume()
+  let buffer:AudioBuffer|undefined,voice:AudioBufferSourceNode|undefined
+  let epoch=0,offset=0,speed=1
+  void offline.startRendering().then(data=>{buffer=data}).catch(()=>{})
+  function stop(){
+    voice?.stop()
+    voice=undefined
+  }
+  function sync(time:number,rate:number,muted:boolean){
+    if(muted||time>=17){stop();return}
+    if(!buffer||ctx.state!=='running')return
+    if(voice&&rate===speed&&Math.abs(time-offset-(ctx.currentTime-epoch)*speed)<.15)return
+    stop()
+    voice=ctx.createBufferSource()
+    voice.buffer=buffer
+    voice.playbackRate.value=speed=rate
+    voice.connect(ctx.destination)
+    epoch=ctx.currentTime
+    offset=time
+    voice.start(0,time)
+  }
+  return {sync,close(){stop();void ctx.close()}}
 }

@@ -50,7 +50,8 @@ export function coast(scene:T.Scene){
     const u=vertices.getX(i),v=(1-vertices.getZ(i))*.5
     const x=285*u+445*u**3,z=5-162*v-460*v*v
     const rim=Math.max(Math.abs(x)-490,-z-374)
-    const y=1+.39*(1-smooth(Math.max(Math.abs(x)-76,-z-55),0,8))+relief(x,z)
+    const dune=smooth(rim,18,90)*(1-smooth(rim,106,189))*Math.max(0,noise.noise(x*.024,z*.016,4.2))*.8
+    const y=1+dune+.39*(1-smooth(Math.max(Math.abs(x)-76,-z-55),0,8))+relief(x,z)
       -Math.max(0,z+1.2)*.84-smooth(rim,208,230)*8
     base[i]=y
     vertices.setXYZ(i,x,y,z)
@@ -85,6 +86,9 @@ export function coast(scene:T.Scene){
         if(abs(z+5.)<2. || (z<-6. && min(a,b)<1.08))c=vec3(.044,.049,.052);
         if((abs(z+5.)<.07 && mod(x,4.)<2.) || (z<-7. && a<.05 && mod(z,3.)<1.5))c=vec3(.6,.57,.48);
       }
+      float verge=smoothstep(0.,14.,max(abs(x)-490.,-z-375.));
+      float grass=stone(p*.049)*.68+stone(p*.19)*.32;
+      c=mix(c,mix(vec3(.019,.046,.021),vec3(.17,.175,.082),grass),verge*(1.-smoothstep(.16,.48,slope)));
       float split=abs(sin(x*.78+z*.54+grain*4.));
       float scar=smoothstep(.55,2.6,loss+grain*.55);
       vec3 soil=mix(vec3(.012,.009,.007),vec3(.14,.095,.068),smoothstep(.02,.44,split));

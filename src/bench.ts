@@ -1,5 +1,5 @@
 import * as T from 'three'
-export const version='2.0.0'
+export const version='2.1.0'
 export const compact=innerWidth<760
 export const storageKey='nuke-bench.history.v2'
 export type RecordRow={at:number,key:string,score:number,fps:number,low:number}

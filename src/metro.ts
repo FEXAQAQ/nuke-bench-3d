@@ -1,3 +1,4 @@
+import {zoning} from './borough'
 import {relief} from './coast'
 import {ruins,crossings} from './ruins'
 import * as T from 'three'
@@ -49,10 +50,13 @@ export function metropolis(scene:T.Scene){
     if(crossings.some(q=>Math.abs(q-z)<step*.5+12&&Math.abs(x-river(q))<215))continue
     if(h<.5||h>3||random()<.17||Math.abs(x-river(z))<115)continue
     const hub=(.5+.5*Math.cos(x*.008)*Math.sin(z*.009))**3
-    const height=4+Math.floor(random()**1.65*(8+hub*53))
+    const zone=zoning(x,z)
+    const height=zone.factory?5+random()*3:5+Math.floor(random()**1.4*(9+hub*39+zone.hub*28)+zone.hub*9)
     const w=7+random()*5,d=7+random()*6
     transform.makeScale(w,height,d)
-    transform.setPosition(x+random()*2-1,height/2+1,z+shore(x)*Math.exp(z/650)+random()*2-1)
+    const bend=11*Math.sin(z*.008)
+    const bx=x+bend+random()*1.4-.7
+    transform.setPosition(bx,height/2+1,z+shore(x)*Math.exp(z/650)+random()*1.4-.7)
     blocks.setMatrixAt(count,transform)
     const palette=height>20?[0x899ba3,0x586e7a,0xa7b1b2]:[0xc0afa0,0x958579,0xa7a39c,0x859197,0xbdafa2]
     blocks.setColorAt(count++,tint.setHex(palette[Math.floor(random()*palette.length)]).multiplyScalar(.55+.54*random()))
@@ -83,8 +87,10 @@ export function metropolis(scene:T.Scene){
         if(d<3600.){
           vec2 q=point.xz*vec2(.21,.74);
           float chop=terrain(q+clock*.9)*.65+terrain(q*2.4-clock)*.35;
-          float glint=smoothstep(.66,.85,chop);
-          vec3 channel=vec3(.015,.063,.076)*(.6+chop)+vec3(.21,.26,.27)*glint;
+          float glint=smoothstep(.72,.95,chop);
+          float bars=terrain(point.xz*.012+chop*.16);
+          float foam=smoothstep(.68,.85,bars)*smoothstep(.55,.88,chop);
+          vec3 channel=vec3(.015,.063,.076)*(.6+chop)+vec3(.21,.26,.27)*glint+vec3(.013,.072,.064)*bars+foam*.23;
           c=mix(channel,c,smoothstep(600.,3500.,d));
         }
         float haze=smoothstep(.3,1.,d/max(9000.,cameraPosition.y*6.2));

@@ -236,12 +236,14 @@ export function world(canvas:HTMLCanvasElement){
       void main(){
         p=position;
         float r=length(p.xz-vec2(0.,source));
+        float swell=.13*sin(p.x*.093+p.z*.052+clock*.67)+.11*sin(p.z*.142-clock*.83);
+        p.x+=swell*.32;
         float ripple=.64*sin(p.x*.33+age)+.41*cos(p.z*.73-age*2.);
         float d=(r-age*speed)*6./speed+ripple;
         float runup=step(-2.,source)*smoothstep(-2.,4.,-p.z)*smoothstep(.25,1.2,age-r/speed)*(1.-smoothstep(6.,10.,age));
         float wave=exp(-d*d*.13)+.36*exp(-pow(abs(d+8.),2.)*.18);
         crest=step(-2.,source)*wave*smoothstep(0.,.6,age)*(1.-smoothstep(6.,10.,age));
-        p.y=.24*sin(p.x*.22+p.z*.28+clock*1.25)+.13*cos(p.z*.65-clock*1.54)+.065*sin(p.x*1.13-p.z*.52+clock*2.)+height*crest*exp(-r*.007);
+        p.y=swell+.24*sin(p.x*.22+p.z*.28+clock*1.25)+.13*cos(p.z*.65-clock*1.54)+.065*sin(p.x*1.13-p.z*.52+clock*2.)+height*crest*exp(-r*.007);
         p.y+=runup*(2.8+.11*height)*exp(-r*.008);
         p.y-=height*.17*exp(-r*.074)*smoothstep(0.,.2,age)*(1.-smoothstep(.2,1.3,age));
         p.y*=1.-smoothstep(310.,530.,r);
@@ -269,6 +271,10 @@ export function world(canvas:HTMLCanvasElement){
         float glitter=pow(max(0.,dot(reflection,normalize(vec3(-.6,.48,-.68)))),96.);
         vec3 c=mix(vec3(.05,.15,.21),vec3(.16,.32,.33),exp(-abs(p.z)*.043)+crest*.26);
         c=mix(c,vec3(.68,.74,.8),.08+fresnel*.84)+vec3(.44,.4,.36)*glitter;
+        float lace=waterNoise(p.xz*2.6+vec2(clock,-clock*.42));
+        float shelf=1.-smoothstep(2.,24.,abs(p.z+1.9*sin(p.x*.16)));
+        c=mix(c,vec3(.072,.33,.31),shelf*.29);
+        c+=vec3(.68,.8,.78)*smoothstep(.64,.91,lace+crest*.21)*(.12+shelf*.33);
         c+=.055*n.z+.037*n.x;
         c=mix(c,vec3(.73,.95,1.),.6*(1.-smoothstep(.1,1.6,abs(p.z+.5+ripples.x)))*step(abs(p.x),495.)*(1.-smoothstep(.1,1.,age)));
         if(age>=0. && source>=-2.){
@@ -397,7 +403,7 @@ export function world(canvas:HTMLCanvasElement){
     camera.lookAt(controls.target)
   }
   const dummy=new T.Object3D()
-  function render(time:number,t:number,running:boolean,regionalTime=t){
+  function render(time:number,t:number,running:boolean,regionalTime=t,cinema=false){
     if(t>=0 && !reduced)t-=Math.min(.095,Math.max(0,t-.085))*(1-T.MathUtils.smoothstep(t,.18,1))
     terrain(t,level)
     if(kit.active&&!replaced){
@@ -445,7 +451,14 @@ export function world(canvas:HTMLCanvasElement){
     ring.position.set(0,site===0?18:.3,origin)
     direct(t,running)
     track(t,running&&!inspecting,reduced)
-    const full=panorama||running&&!inspecting&&!reduced
+    const cut=cinema&&!reduced&&modelId>=2&&t>=3.22&&t<5.88
+    if(cut){
+      const move=T.MathUtils.smoothstep(t,3.22,5.88)
+      controls.target.set(849-15*move,9-5*move,-310)
+      camera.position.set(918-28*move,49+18*move,-240+21*move)
+      camera.lookAt(controls.target)
+    }
+    const full=panorama||!cut&&running&&!inspecting&&!reduced
     const cloud=full?wideShot(modelId,t):0
     if(cloud>0&&!panorama){
       const zoom=Math.max(1,.92/camera.aspect)
@@ -463,21 +476,21 @@ export function world(canvas:HTMLCanvasElement){
     camera.updateProjectionMatrix()
     fog.density=T.MathUtils.lerp(fog.density,.32/Math.max(distance,600),regional)
     fog.color.lerp(new T.Color(0xaac2cd),regional)
-    if(regionalView)fog.density=Math.min(fog.density,.00094)
-    const region=suburbs(distance,regionalView?regionalTime:t,modelId,level,regionalView||inspecting||!running,time,camera,controls.target)
+    if(regionalView||cut)fog.density=Math.min(fog.density,.00094)
+    const region=suburbs(distance,regionalView?regionalTime:t,modelId,level,cut||regionalView||inspecting||!running,time,camera,controls.target)
     if(regional>0){
       sun.intensity=T.MathUtils.lerp(sun.intensity,3.3,regional)
       ambient.intensity=T.MathUtils.lerp(ambient.intensity,1.47,regional)
     }
-    ocean.visible=distance<2700&&(!regionalView||Math.abs(controls.target.x)<680&&controls.target.z> -610)
-    weather(camera,time,inspecting?-1:t,level,reduced,regional)
+    ocean.visible=!cut&&distance<2700&&(!regionalView||Math.abs(controls.target.x)<680&&controls.target.z> -610)
+    weather(camera,time,inspecting||cut?-1:t,level,reduced,regional)
     sail(time,t,uniforms.speed.value,uniforms.height.value,running,inspecting&&t<0)
     const affected=skyline(t,level,modelId)
     burn(t,level,time,modelId)
-    effects(t,level,camera,running&&(!inspecting||panorama&&cloud>0),reduced,cloud)
+    effects(t,level,camera,running&&!cut&&(!inspecting||panorama&&cloud>0),reduced,cloud)
     if(probe&&running&&meter.warm(t))probe=false
-    const measure=running&&!inspecting&&t>=0&&meter.begin()
-    const load=composite(scene,camera,t,level,reduced,running&&!inspecting,t<-.85?0:profile)
+    const measure=!cinema&&running&&!inspecting&&t>=0&&meter.begin()
+    const load=composite(scene,camera,t,level,reduced,running&&!inspecting&&!cut,t<-.85?0:profile)
     if(measure)meter.end()
     const ruler=document.getElementById('ruler')
     if(ruler){

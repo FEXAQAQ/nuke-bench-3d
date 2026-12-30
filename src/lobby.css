@@ -2,6 +2,9 @@
 .protocol{margin:12px 0;padding:22px;border:1px solid #ffffff20;border-radius:10px;background:#1a1d21}
 .protocol p{display:block;color:#b9bec5;line-height:1.65;margin:10px 0 0}
 .protocol small{display:block;color:#f1bd74}
+.launch{display:flex;gap:9px}
+.launch button{flex:1;align-self:stretch}
+.lobby .launch .primary{flex:1.45;width:auto;padding-inline:14px}.launch button{white-space:nowrap}
 .lobby{position:fixed;inset:0;background:#101215;color:#f1f1ed;overflow:auto;--accent:#f1bd74;--line:#ffffff1b;--gap:clamp(20px,4.2vw,84px);font-family:"Segoe UI","Microsoft JhengHei",sans-serif}
 .lobby i{font-style:normal}
 .lobby button,.back{transition:background .18s,color .18s,border-color .18s;border:1px solid transparent;background:none;font-weight:600;font-family:inherit;cursor:pointer}

@@ -80,8 +80,8 @@ function Timeline({result,level}:{result:Result,level:number}){
     <div className="key">{result.d.official?<>每 10 秒一輪 · 平均 FPS {result.rounds.map(n=>n.toFixed(1)).join(' / ')}</>:events.map((t,i)=><span key={i} style={{color:colors[i]}}>{t.toFixed(1)}s {(site===0?['爆發','地表下陷']:['爆發','建築衝擊','浪抵岸'])[i]}</span>)}</div>
   </div>
 }
-export function Report({result:r,model,level,profile,name,invalid,reset,retry,inspect}:{
-  result:Result,model:number,level:number,profile:number,name:string,invalid:boolean,reset:()=>void,retry:()=>void,inspect:()=>void
+export function Report({result:r,model,level,profile,name,invalid,reset,retry,inspect,movie}:{
+  result:Result,model:number,level:number,profile:number,name:string,invalid:boolean,reset:()=>void,retry:()=>void,inspect:()=>void,movie:()=>void
 }){
   const {load,stats,frames,d}=r
   const [index,pick]=useState(0)
@@ -140,6 +140,6 @@ export function Report({result:r,model,level,profile,name,invalid,reset,retry,in
         僅在此瀏覽器保留最近 40 筆有效結果。
       </details>
       <details><summary>計分方式與比較限制</summary>正式分數 = 10,000 ×（平均 FPS × 80% + 1% Low × 20%）÷ 60。自由測試指數另乘每幀場景取樣像素 ÷ 2,073,600。1% Low 採最慢 1% 幀的平均耗時換算。P99 是第 99 百分位幀時間。這是本站渲染吞吐量指標，請只比較同版本、同級別、同負載及同解析度的結果，分數受螢幕更新率限制。時間軸每 0.25 秒彙整，事件線為預設時刻。</details>
-    <div className="actions"><button onClick={download}>↓　匯出 CSV</button><button onClick={inspect}>災後巡覽</button><button onClick={reset}>返回主畫面</button><button className="primary" onClick={retry}>↻　再次測試</button></div>
+    <div className="actions"><button onClick={download}>↓　匯出 CSV</button><button onClick={movie}>電影重播</button><button onClick={inspect}>災後巡覽</button><button onClick={reset}>返回主畫面</button><button className="primary" onClick={retry}>↻　再次測試</button></div>
   </div>
 }

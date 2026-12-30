@@ -29,6 +29,11 @@ try{
    await page.waitForTimeout(Math.max(0,t-(Date.now()-start)))
    await shot(t)
  }
+ const score=await page.locator('.score strong').innerText()
+ await page.getByText('電影重播').click()
+ await page.getByText('暫停',{exact:true}).click()
+ await page.getByText('返回報告').click()
+ assert.equal(await page.locator('.score strong').innerText(),score)
  await page.getByText('災後巡覽').click()
  await page.getByRole('button',{name:'全景'}).click()
  await page.waitForTimeout(500)

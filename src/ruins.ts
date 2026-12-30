@@ -57,7 +57,7 @@ export function ruins(group:T.Group,terrain:T.Mesh<T.PlaneGeometry,T.MeshLambert
         vec2 p=surfacePoint.xz;
         float grain=.43*speck(floor(p*.32))+.57*speck(floor(p*2.1));
         float fault=sin(p.x*.046+p.y*.059)+.44*sin(p.y*.16)+grain*.13;
-        vec2 street=p+state.y*sign(fault)*vec2(4.,-6.);
+        vec2 street=p-vec2(11.*sin(p.y*.008),0.)+state.y*sign(fault)*vec2(4.,-6.);
         vec2 lanes=abs(fract(.5+street/102.)-.5)*102.;
         vec2 alley=abs(fract(.5+street/17.)-.5)*17.;
         float flatland=1.-smoothstep(2.,6.,surfacePoint.y);
@@ -65,7 +65,10 @@ export function ruins(group:T.Group,terrain:T.Mesh<T.PlaneGeometry,T.MeshLambert
         float road=(1.-smoothstep(1.03,1.17,gap))*flatland;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.033,.039,.045),road);
         float line=(1.-smoothstep(.05,.105,min(lanes.x,lanes.y)))*step(.48,fract((p.x+p.y)*.32));
-        diffuseColor.rgb+=vec3(.29,.23,.15)*line*road;
+        float crossing=(1.-smoothstep(.35,.5,abs(max(lanes.x,lanes.y)-3.1)))*step(.54,fract(min(lanes.x,lanes.y)*2.));
+        float kerb=(1.-smoothstep(.06,.17,abs(gap-1.34)))*flatland;
+        diffuseColor.rgb+=vec3(.29,.23,.15)*line*road+.18*crossing*road+.064*kerb;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.047,.085,.043),.56*(1.-road)*smoothstep(.58,.78,speck(floor(street/102.))));
         diffuseColor.rgb*=.79+.29*speck(floor(p*3.));
         diffuseColor.rgb*=1.-charred*(.42+.37*grain+.18*(1.-smoothstep(.0,.16,abs(fault))));
         diffuseColor.rgb+=charred*vec3(.032,.011,.003)*grain;

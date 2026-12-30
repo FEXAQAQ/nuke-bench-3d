@@ -1,3 +1,4 @@
+import {architecture,streetDebris} from './borough'
 import * as T from 'three'
 import {masonry} from './masonry'
 import {collapseDust} from './dust'
@@ -6,6 +7,9 @@ import {collapseDust} from './dust'
 // Each record stores translation, quaternion and dimensions in local scene units.
 export function fractures(group:T.Group,blocks:T.InstancedMesh,lots:T.InstancedBufferAttribute){
   const mobile=innerWidth<760,limit=mobile?200:620
+  const kit=architecture(group,limit),street=streetDebris(group)
+  let revision=-1
+  const sites:Parameters<typeof street.draw>[1]=[]
   let frames:Float32Array|undefined
   fetch('./collapse.bin').then(async response=>{
     if(!response.ok)throw Error('Missing motion library')
@@ -37,8 +41,11 @@ export function fractures(group:T.Group,blocks:T.InstancedMesh,lots:T.InstancedB
     const x=camera.position.y<300?(camera.position.x+target.x)*.5:target.x
     const z=camera.position.y<300?(camera.position.z+target.z)*.5:target.z
     const enabled=camera.position.y<580
-    const changed=invalidate||Math.hypot(lastX-x,lastZ-z)>26||enabled!==walls.visible
+    const changed=invalidate||revision!==kit.revision||Math.hypot(lastX-x,lastZ-z)>26||enabled!==walls.visible
     if(changed){
+      revision=kit.revision
+      sites.length=0
+      kit.clear()
       for(const {i} of near)lots.setW(i,0)
       near.length=0
       if(enabled)for(let i=0;i<blocks.count;i++){
@@ -48,7 +55,15 @@ export function fractures(group:T.Group,blocks:T.InstancedMesh,lots:T.InstancedB
       }
       near.sort((a,b)=>a.distance-b.distance)
       if(near.length>limit)near.length=limit
-      for(const {i} of near)lots.setW(i,1)
+      for(const {i} of near){
+        lots.setW(i,1)
+        if(sites.length<96){
+          blocks.getMatrixAt(i,mat)
+          const [w,,,,,h,,,,,d,,x,,z]=mat.elements
+          sites.push({x,z,w,h,d,start:lots.getX(i),loss:lots.getY(i)})
+        }
+      }
+      street.debris.visible=street.dust.visible=enabled
       lots.needsUpdate=true
       lastX=x
       lastZ=z
@@ -56,6 +71,8 @@ export function fractures(group:T.Group,blocks:T.InstancedMesh,lots:T.InstancedB
     }
     if(!enabled||(!changed&&t===lastTime))return
     lastTime=t
+    kit.clear()
+    street.draw(t,sites,changed)
     let wallCount=0,piles=0,shadows=0,debrisCount=0,billows=0
     for(const {i} of near){
       blocks.getMatrixAt(i,mat)
@@ -73,7 +90,8 @@ export function fractures(group:T.Group,blocks:T.InstancedMesh,lots:T.InstancedB
       const cast=Math.min(14,h*.41)*(1-dark*.72)
       shadow.setMatrixAt(shadows++,mat.makeScale(w+6+cast,1,d+6+cast*.52)
         .setPosition(cx+cast*.43,1.28-dark*.31,cz+cast*.21))
-      for(let j=0;j<(collapsed?19:7);j++){
+      const intact=!collapsed&&kit.place(cx,base,cz,w,h,d,key,dark)
+      for(let j=0;!intact&&j<(collapsed?19:7);j++){
         const first=((clip*41+u)*19+j)*10
         const next=u===40?first:first+190
         const read=(k:number)=>data[first+k]*(1-f)+data[next+k]*f
@@ -114,6 +132,7 @@ export function fractures(group:T.Group,blocks:T.InstancedMesh,lots:T.InstancedB
         dust.setMatrixAt(billows++,mat)
       }
     }
+    kit.finish()
     shadow.count=shadows
     rubble.count=piles
     walls.count=wallCount

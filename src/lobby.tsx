@@ -8,14 +8,14 @@ import './lobby.css'
 
 export const levels=catalog.map(v=>v.name)
 type Options={
-  official:boolean,standard:(v:boolean)=>void
+  movie:()=>void,official:boolean,standard:(v:boolean)=>void
   location:number,place:(i:number)=>void
   engine:React.RefObject<ReturnType<typeof world>|null>
   level:number,select:(i:number)=>void,profile:number,choose:(i:number)=>void
   audio:boolean,enable:(v:boolean)=>void,quiet:boolean,reduce:(v:boolean)=>void
   ready:boolean,begin:()=>void,explore:()=>void
 }
-export function Lobby({official,standard,location,place,engine,level,select,profile,choose,audio,enable,quiet,reduce,ready,begin,explore}:Options){
+export function Lobby({movie,official,standard,location,place,engine,level,select,profile,choose,audio,enable,quiet,reduce,ready,begin,explore}:Options){
   const [archive,setArchive]=useState(level>=4)
   const item=catalog[level]
   const choices=archive?ranking:[0,1,2,3]
@@ -111,7 +111,10 @@ export function Lobby({official,standard,location,place,engine,level,select,prof
           <label><input type="checkbox" disabled={official} checked={!official&&audio} onChange={e=>enable(e.target.checked)}/>爆炸音效</label>
           <label><input type="checkbox" checked={quiet} onChange={e=>reduce(e.target.checked)}/>減弱閃光與震動</label>
         </div>
+        <div className="launch">
+        {!official&&<button onClick={movie} disabled={!ready}>▶　電影模式</button>}
         <button className="primary" disabled={!ready} onClick={begin}>{ready?'開始測試':'載入場景中…'}<svg viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
+        </div>
         <footer>含強光與震動。高負載可能導致發熱或分頁關閉。</footer>
       </div>
     </div>
