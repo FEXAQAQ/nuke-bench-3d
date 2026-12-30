@@ -1,3 +1,4 @@
+import {cue} from './sequence'
 import {origin,radiusAt} from './scene'
 import * as T from 'three'
 import {front,field} from './coast'
@@ -41,10 +42,11 @@ export function districts(scene:T.Scene,rand:()=>number,kit:ReturnType<typeof wa
   slabs.castShadow=slabs.receiveShadow=true
   scene.add(slabs)
   const obj=new T.Object3D(),tint=new T.Color()
-  let previous=-2,prepared=-1,total=0,source=NaN
+  let previous=-2,prepared=-1,total=0,source=NaN,model=-1
   let foundations:ReturnType<typeof field>[]=[]
-  return (t:number,level:number)=>{
-    if(prepared!==level||source!==origin){
+  return (t:number,level:number,id:number)=>{
+    if(prepared!==level||source!==origin||model!==id){
+      model=id
       source=origin
       foundations=towers.map(({x,z})=>field(x,z,level))
       prepared=level
@@ -56,19 +58,21 @@ export function districts(scene:T.Scene,rand:()=>number,kit:ReturnType<typeof wa
       const r=radiusAt(x,z)
       const {depth,start}=foundations[i]
       const drop=depth*T.MathUtils.smoothstep(t-start,0,1.1)
-      const age=r<=reach[level]?t-r/front[level]:depth>1.65?t-start:-1
+      const hit=cue(x,z,seed,id,level)
+      const age=hit.loss>0?t-hit.start:depth>1.65?t-start:-1
+      const partial=depth<=1.65&&hit.loss<.62
       if(age>0)affected++
-      const segments=age<=0?1:mobile?2:h>20?4:3
+      const segments=age<=0||partial?1:mobile?2:h>20?4:3
       const span=h/segments
       const fall=T.MathUtils.smoothstep(age,0,1.3+seed)
       for(let j=0;j<segments;j++){
         const local=Math.max(0,age-.11*j)
         const f=T.MathUtils.smoothstep(local,0,.7+seed+.17*j)
         const phase=seed*53+j*3.7
-        const angle=f*(.32+Math.abs(Math.sin(phase))*.98)
+        const angle=f*(partial?.12:1)*(.32+Math.abs(Math.sin(phase))*.98)
         const bearing=Math.atan2(-x,origin-z)+Math.cos(phase)*.9
-        const spread=f*(j+1)*(.8+seed*2.5)
-        const crush=1-f*(.22+.21*seed)
+        const spread=f*(partial?.05:1)*(j+1)*(.8+seed*2.5)
+        const crush=1-f*(partial?.25:1)*(.22+.21*seed)
         const half=(Math.cos(angle)*span*crush+Math.sin(angle)*d)*.5
         const base=Math.max(half+j*f*.55,span*(j+.5)-local*local*9)
         obj.position.set(x-spread*Math.sin(bearing),y+base-drop,z-spread*Math.cos(bearing))
@@ -105,7 +109,7 @@ export function districts(scene:T.Scene,rand:()=>number,kit:ReturnType<typeof wa
         crowns.setColorAt(i,tint.setHex(high?color:0x98938b).multiplyScalar(1-.45*fall))
       }
       if(age>0 && age<6){
-        const s=(18+seed*25)*T.MathUtils.smoothstep(age,0,2.8)
+        const s=(partial?.4:1)*(18+seed*25)*T.MathUtils.smoothstep(age,0,2.8)
         obj.position.set(x+age*2,2+age*(1+seed)+.12*h-drop,z)
         obj.rotation.set(0,0,0)
         obj.scale.set(s,age/6,seed)

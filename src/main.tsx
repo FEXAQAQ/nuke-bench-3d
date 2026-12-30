@@ -20,6 +20,10 @@ function App(){
   const [mode,set]=useState('idle')
   const [before,compare]=useState(false)
   const original=useRef(false)
+  const [angle,view]=useState(0)
+  const [seconds,seek]=useState(10)
+  const cursor=useRef(10)
+  const [region,summary]=useState('')
   const [stats,update]=useState({fps:0,ms:0,low:0,tris:0,calls:0,t:0})
   const [profile,choose]=useState(0)
   const [report,save]=useState<ReturnType<typeof summarize>|null>(null)
@@ -126,10 +130,18 @@ function App(){
     original.current=false
     compare(false)
     const engine3d=engine.current!
+    view(0)
+    cursor.current=10
+    seek(10)
+    summary('')
     engine3d.inspect(true)
-    let frame=0
+    let frame=0,lastSummary=''
     function draw(now:number){
-      engine3d.render(now/1000,original.current?-intro:10,true)
+      const area=engine3d.render(now/1000,original.current?-intro:10,true,original.current?-intro:cursor.current).region
+      if(area){
+        const label='外圍受損 '+area.total.toLocaleString()+' 街區　其中重損 '+area.broken.toLocaleString()
+        if(lastSummary!==label)summary(lastSummary=label)
+      }
       frame=requestAnimationFrame(draw)
     }
     frame=requestAnimationFrame(draw)
@@ -160,9 +172,14 @@ function App(){
         {invalid&&<p>測試環境已變更，本次成績無效</p>}
         <button onClick={reset}>停止測試</button>
       </>}
-      {mode==='inspect'&&<><small>災後巡覽　·　全景查看都會區</small>
-        <p>拖曳旋轉，右鍵平移，滾輪縮放</p>
-        <nav>{['海岸','市區','山脈','街景','全景'].map((name,i)=><button key={name} onClick={()=>engine.current?.inspect(true,i)}>{name}</button>)}
+      {mode==='inspect'&&<><small>{before?'災前原貌':'災後巡覽'}　·　{levels[model]}</small>
+        <p>{angle>=5&&!before&&seconds===10?region:'拖曳旋轉，右鍵平移，滾輪縮放'}</p>
+        {angle>=5&&<label className="scrub">外圍動畫
+          <input type="range" min="0" max="10" step=".1" disabled={before} value={before?0:seconds}
+            onChange={e=>seek(cursor.current=e.currentTarget.valueAsNumber)}/>
+          {(before?0:seconds).toFixed(1)} s
+        </label>}
+        <nav>{['海岸','市區','山脈','街景','全景','都會區','河橋'].map((name,i)=><button key={name} aria-pressed={angle===i} onClick={()=>{view(i);engine.current?.inspect(true,i)}}>{name}</button>)}
           <button aria-pressed={before} onClick={()=>{original.current=!before;compare(!before)}}>{before?'看災後':'看原貌'}</button>
         </nav>
         <button className="primary" onClick={()=>set('done')}>返回報告</button></>}

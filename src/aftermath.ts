@@ -1,3 +1,4 @@
+import {cue} from './sequence'
 import {radiusAt,site} from './scene'
 import {shoreDrop} from './coast'
 import * as T from 'three'
@@ -9,7 +10,7 @@ export function aftermath(scene:T.Scene){
   let seed=817
   const rand=()=> (seed=seed*16807%2147483647)/2147483647
   const spots:{x:number,z:number,k:number,size:number}[]=[]
-  for(let x=-336;x<=336;x+=12)for(let z=-12;z>-370;z-=13){
+  for(let x=-480;x<=480;x+=12)for(let z=-12;z>-370;z-=13){
     const r=Math.hypot(x,z)
     if(rand()>(r<90?.52:.22))continue
     spots.push({x,z,k:rand(),size:5+rand()*9})
@@ -78,16 +79,16 @@ export function aftermath(scene:T.Scene){
   fragments.forEach((_,i)=>debris.setColorAt(i,new T.Color([0xcfa987,0x282028,0x70645e,0xe6dacf][i%4])))
   scene.add(debris)
   const m=new T.Matrix4()
-  return (t:number,level:number,time:number)=>{
+  return (t:number,level:number,time:number,id:number)=>{
     const clock=t>=10?time:t
     age.value=clock
     let n=0,billows=0
     const nearest=lights.map(()=>Infinity)
     for(const light of lights)light.intensity=0
     for(const {x,z,k,size} of spots){
-      const r=radiusAt(x,z)
-      const u=t-r/front[level]-.2*k
-      if(u<=0 || r>reach[level])continue
+      const hit=cue(x,z,k,id,level)
+      const u=t-hit.start
+      if(u<=0 || hit.loss<.56)continue
       if(shoreDrop(x,z,t,level)>1.35)continue
       const height=size*(1.6+k*3)*T.MathUtils.smoothstep(u,0,2.3)
       const slot=Math.round(x/21)+2
@@ -98,7 +99,7 @@ export function aftermath(scene:T.Scene){
         light.intensity=height*(2.9+.38*Math.sin(clock*12+x)+.22*Math.sin(clock*23+z))
       }
       smoke.setMatrixAt(n++,m.makeScale(size*(1.15+k),height,1).setPosition(x+2*k,-.55+height/2,z))
-      if(innerWidth<760&&r>84)continue
+      if(innerWidth<760&&radiusAt(x,z)>84)continue
       for(let j=0;j<3;j++){
         const life=(clock*(.13+k*.058)+k+j/3)%1
         if(u<life*3.2)continue

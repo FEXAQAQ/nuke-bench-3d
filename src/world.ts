@@ -24,7 +24,7 @@ export function world(canvas:HTMLCanvasElement){
   scene.background = new T.Color(0xc4cbd1)
   const weather=daylight(scene)
   const suburbs=metropolis(scene)
-  let modelId=0,panorama=false
+  let modelId=0,panorama=false,regionalView=false
   scene.fog = new T.FogExp2(0xbac1c5,.00186)
   const controls = new OrbitControls(camera,canvas)
   controls.enablePan=false
@@ -38,9 +38,11 @@ export function world(canvas:HTMLCanvasElement){
     controls.update()
   }
   function overview(){
-    controls.maxDistance=10000
-    controls.target.set(0,0,-1250)
-    camera.position.set(1810,3870,Math.max(3160,4600/camera.aspect))
+    controls.maxDistance=36000
+    const zoom=Math.max(1,1.55/camera.aspect)
+    const offset=camera.aspect<1?zoom*580:0
+    controls.target.set(0,0,-1320+offset)
+    camera.position.set(1120,4780*zoom,-1320+offset+4430*zoom)
     controls.update()
   }
   function resize(){
@@ -309,6 +311,7 @@ export function world(canvas:HTMLCanvasElement){
   function inspect(on:boolean,view=0){
     inspecting=on
     panorama=on&&view===4
+    regionalView=on&&view>=5
     controls.enabled=on
     controls.enablePan=on
     controls.minDistance=on?10:38
@@ -318,6 +321,12 @@ export function world(canvas:HTMLCanvasElement){
         const height=wideShot(modelId,10)||2250
         controls.target.set(0,height*.44,origin)
         camera.position.set(height*.42,height*.66,origin+height*1.64*Math.max(1,.86/camera.aspect))
+      }else if(view===5){
+        overview()
+      }else if(view===6){
+        controls.maxDistance=10000
+        controls.target.set(-1520,3,-920)
+        camera.position.set(-1430,165,-920+Math.max(310,435/camera.aspect))
       }else if(view===2){
         controls.target.set(0,25,-475)
         camera.position.set(115,142,-305)
@@ -372,7 +381,7 @@ export function world(canvas:HTMLCanvasElement){
     camera.lookAt(controls.target)
   }
   const dummy=new T.Object3D()
-  function render(time:number,t:number,running:boolean){
+  function render(time:number,t:number,running:boolean,regionalTime=t){
     if(t>=0 && !reduced)t-=Math.min(.095,Math.max(0,t-.085))*(1-T.MathUtils.smoothstep(t,.18,1))
     terrain(t,level)
     if(kit.active&&!replaced){
@@ -432,22 +441,23 @@ export function world(canvas:HTMLCanvasElement){
     }
     const distance=camera.position.distanceTo(controls.target)
     const regional=T.MathUtils.smoothstep(distance,480,1340)
-    const far=Math.max(1600,distance*3.6)
+    const far=Math.max(regionalView?6300:1600,distance*3.6)
     camera.far=far
     camera.near=Math.max(.5,distance/140)
     camera.updateProjectionMatrix()
     fog.density=T.MathUtils.lerp(fog.density,.32/Math.max(distance,600),regional)
     fog.color.lerp(new T.Color(0xaac2cd),regional)
-    suburbs(distance)
+    if(regionalView)fog.density=Math.min(fog.density,.00094)
+    const region=suburbs(distance,regionalView?regionalTime:t,modelId,level,regionalView,time)
     if(regional>0){
       sun.intensity=T.MathUtils.lerp(sun.intensity,3.3,regional)
       ambient.intensity=T.MathUtils.lerp(ambient.intensity,1.47,regional)
     }
-    ocean.visible=distance<2700
+    ocean.visible=!regionalView&&distance<2700
     weather(camera,time,inspecting?-1:t,level,reduced,regional)
     sail(time,t,uniforms.speed.value,uniforms.height.value,running,inspecting&&t<0)
-    const affected=skyline(t,level)
-    burn(t,level,time)
+    const affected=skyline(t,level,modelId)
+    burn(t,level,time,modelId)
     effects(t,level,camera,running&&(!inspecting||panorama&&cloud>0),reduced,cloud)
     const load=composite(scene,camera,t,level,reduced,running&&!inspecting,t<-.85?0:profile)
     const ruler=document.getElementById('ruler')
@@ -462,7 +472,7 @@ export function world(canvas:HTMLCanvasElement){
         ruler.style.height=size+'%'
       }
     }
-    return {...renderer.info.render,...load,ready:ready&&kit.ready,failed,affected,active,wet,step}
+    return {...renderer.info.render,...load,ready:ready&&kit.ready,failed,region,affected,active,wet,step}
   }
   function prepare(next:number,quiet=false,workload=0,location=1,model=next){
     modelId=model

@@ -42,3 +42,5 @@ section.playing.onboard{left:0;bottom:0;width:100%;border:0;border-radius:0;box-
 .onboard button{border:1px solid #ffffff69;background:#13171b59;padding:9px 14px}
 .onboard button:hover{background:#292d32}
 .onboard progress{height:2px;accent-color:#eebc77;margin:8px 0 0}
+.tour nav{display:grid;grid-template-columns:repeat(4,1fr)} .tour nav button:last-child{color:#ffcb86;border-color:#ffcb8680}
+.scrub{display:flex;align-items:center;gap:12px;color:#8debd8;font:12px monospace;margin:-4px 0 12px}.scrub input{flex:1;min-width:0;accent-color:#68dec8}.tour p{min-height:18px}
