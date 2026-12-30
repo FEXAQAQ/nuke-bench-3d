@@ -3,6 +3,7 @@ import * as T from 'three'
 // Local coordinates stay attached when a storey tumbles.
 export function masonry(broken=false){
   const mat=new T.MeshStandardMaterial({roughness:.74})
+  mat.customProgramCacheKey=()=>broken?'fractured-masonry':'masonry'
   mat.onBeforeCompile=s=>{
     const vars='varying vec3 surface,dimensions,face;\n'
     s.vertexShader=vars+s.vertexShader.replace('#include <begin_vertex>',`
@@ -10,7 +11,7 @@ export function masonry(broken=false){
       dimensions=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
       surface=(position+.5)*dimensions;
       face=normal;
-      ${broken?`float chip=fract(sin(dot(position,vec3(33.41,87.17,31.72))+dimensions.y)*4873.93);
+      ${broken?`float chip=fract(sin(dot(position,vec3(33.41,87.17,31.72)))*4873.93);
       transformed*=1.-chip*chip*vec3(.31,.61,.28);`:''}
     `)
     s.fragmentShader=vars+`
@@ -21,6 +22,7 @@ export function masonry(broken=false){
       }
     `+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
+      ${broken?'diffuseColor.rgb*=.38+.49*fleck(floor(surface.xz*4.)+floor(surface.y*3.));':''}
       if(dimensions.z>4.9 && dimensions.y>1.25 && dimensions.x<12.){
         vec2 uv=surface.xz;
         if(abs(face.y)<.5){

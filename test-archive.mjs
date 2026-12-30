@@ -33,7 +33,9 @@ try{
  await page.getByRole('button',{name:'全景'}).click()
  await page.waitForTimeout(500)
  await shot('wide')
- for(const [name,file] of [['都會區','city'],['河橋','bridge']]){
+ const library=await page.evaluate(()=>performance.getEntriesByType('resource').find(entry=>entry.name.endsWith('collapse.bin'))?.decodedBodySize)
+ assert.equal(library,747840)
+ for(const [name,file] of [['都會區','city'],['河橋','bridge'],['外圍','outer']]){
    await page.getByRole('button',{name,exact:true}).click()
    await page.waitForTimeout(550)
    assert.match(await page.locator('.tour p').innerText(),/受損 [1-9]/)
@@ -41,6 +43,14 @@ try{
    const slider=page.getByRole('slider')
    await slider.press('Home')
    assert.equal(await slider.inputValue(),'0')
+   if(file==='outer'){
+     await page.getByRole('button',{name:'慢放'}).click()
+     await page.waitForTimeout(3200)
+     await page.getByRole('button',{name:'暫停'}).click()
+     assert.ok(Number(await slider.inputValue())>3)
+     await page.waitForTimeout(460)
+     await shot('fall')
+   }
    await slider.press('End')
    assert.equal(await slider.inputValue(),'10')
    await page.getByText('看原貌').click()

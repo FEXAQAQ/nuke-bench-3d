@@ -23,6 +23,13 @@ function App(){
   const [angle,view]=useState(0)
   const [seconds,seek]=useState(10)
   const cursor=useRef(10)
+  const replay=useRef(0)
+  const [playing,play]=useState(false)
+  function scrub(value:number){
+    replay.current=0
+    play(false)
+    seek(cursor.current=value)
+  }
   const [region,summary]=useState('')
   const [stats,update]=useState({fps:0,ms:0,low:0,tris:0,calls:0,t:0})
   const [profile,choose]=useState(0)
@@ -131,15 +138,19 @@ function App(){
     compare(false)
     const engine3d=engine.current!
     view(0)
-    cursor.current=10
-    seek(10)
+    scrub(10)
     summary('')
     engine3d.inspect(true)
     let frame=0,lastSummary=''
     function draw(now:number){
+      if(replay.current){
+        const value=3+(now-replay.current)/1800
+        if(value>=10)scrub(10)
+        else seek(cursor.current=value)
+      }
       const area=engine3d.render(now/1000,original.current?-intro:10,true,original.current?-intro:cursor.current).region
       if(area){
-        const label='外圍受損 '+area.total.toLocaleString()+' 街區　其中重損 '+area.broken.toLocaleString()
+        const label='外圍受損 '+area.total.toLocaleString()+' 棟　其中重損 '+area.broken.toLocaleString()
         if(lastSummary!==label)summary(lastSummary=label)
       }
       frame=requestAnimationFrame(draw)
@@ -174,13 +185,16 @@ function App(){
       </>}
       {mode==='inspect'&&<><small>{before?'災前原貌':'災後巡覽'}　·　{levels[model]}</small>
         <p>{angle>=5&&!before&&seconds===10?region:'拖曳旋轉，右鍵平移，滾輪縮放'}</p>
-        {angle>=5&&<label className="scrub">外圍動畫
-          <input type="range" min="0" max="10" step=".1" disabled={before} value={before?0:seconds}
-            onChange={e=>seek(cursor.current=e.currentTarget.valueAsNumber)}/>
+        {angle>=5&&<div className="scrub"><button disabled={before} onClick={()=>{
+            if(playing)scrub(cursor.current)
+            else {replay.current=performance.now();play(true)}
+          }}>{playing?'暫停':'慢放'}</button>
+          <input aria-label="外圍動畫" type="range" min="0" max="10" step=".1" disabled={before} value={before?0:seconds}
+            onChange={e=>scrub(e.currentTarget.valueAsNumber)}/>
           {(before?0:seconds).toFixed(1)} s
-        </label>}
-        <nav>{['海岸','市區','山脈','街景','全景','都會區','河橋'].map((name,i)=><button key={name} aria-pressed={angle===i} onClick={()=>{view(i);engine.current?.inspect(true,i)}}>{name}</button>)}
-          <button aria-pressed={before} onClick={()=>{original.current=!before;compare(!before)}}>{before?'看災後':'看原貌'}</button>
+        </div>}
+        <nav>{['海岸','市區','山脈','街景','全景','都會區','河橋','外圍'].map((name,i)=><button key={name} aria-pressed={angle===i} onClick={()=>{if(i<5)scrub(10);view(i);engine.current?.inspect(true,i)}}>{name}</button>)}
+          <button aria-pressed={before} onClick={()=>{scrub(10);original.current=!before;compare(!before)}}>{before?'看災後':'看原貌'}</button>
         </nav>
         <button className="primary" onClick={()=>set('done')}>返回報告</button></>}
       {mode==='done'&&report&&<Report inspect={()=>set('inspect')} result={report} model={model} profile={profile} level={level} name={levels[model]+'　·　'+locations[location]} invalid={invalid} reset={reset} retry={begin}/>}

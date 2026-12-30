@@ -1,9 +1,10 @@
+import {relief} from './coast'
 import {ruins,crossings} from './ruins'
 import * as T from 'three'
 import {ImprovedNoise} from 'three/addons/math/ImprovedNoise.js'
 
 // The detailed waterfront occupies the centre of a much larger coastal plain.
-// Distant boxes represent groups of buildings, not individual rigid bodies.
+// Each instance is one building. Nearby instances swap to fractured geometry.
 export function metropolis(scene:T.Scene){
   const district=new T.Group()
   scene.add(district)
@@ -21,9 +22,9 @@ export function metropolis(scene:T.Scene){
     const edge=Math.max(Math.abs(x),-z)+260*noise.noise(.002*x,.002*z,9.31)
     const ridge=noise.noise(x*.0013,z*.0015,2.3)+.49*noise.noise(x*.004,z*.004,4.1)+.19*noise.noise(x*.011,z*.011,7.3)
     const approach=crossings.some(q=>Math.abs(q-z)<60&&Math.abs(x-river(q))<225)
-    const hills=approach?0:Math.max(0,ridge-.25+T.MathUtils.smoothstep(edge,2470,3300)*.52)
+    const hills=approach?0:Math.max(0,ridge-.31+T.MathUtils.smoothstep(-z,2010,3300)*.38)
     const valley=T.MathUtils.smoothstep(Math.abs(x-river(z)),42,136)
-    return -4+T.MathUtils.smoothstep(rim,-105,45)*(5.2+hills*345)*valley*(1-T.MathUtils.smoothstep(edge,3050,3420))
+    return -4+T.MathUtils.smoothstep(rim,-130,-20)*(5.2+hills*280*T.MathUtils.smoothstep(rim,65,410))*valley*(1-T.MathUtils.smoothstep(edge,3050,3420))
   }
   const colors=new Float32Array(vertices.count*3)
   const tint=new T.Color()
@@ -37,19 +38,24 @@ export function metropolis(scene:T.Scene){
   land.computeVertexNormals()
   const terrain=new T.Mesh(land,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}))
   district.add(terrain)
-  const step=mobile?80:34
+  const step=mobile?26:17
   const blocks=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),Math.ceil(6800/step)*Math.ceil(3400/step))
   const transform=new T.Matrix4()
   let count=0
   for(let x=-3400+step/2;x<3400;x+=step)for(let z=-step/2;z>-3400;z-=step){
-    const h=altitude(x,z)
+    const inner=Math.abs(x)<700&&z>-584
+    if(inner&&((Math.abs(x)<500&&z>-383)||relief(x,z)>.12))continue
+    const h=inner?1:altitude(x,z)
     if(crossings.some(q=>Math.abs(q-z)<step*.5+12&&Math.abs(x-river(q))<215))continue
     if(h<.5||h>3||random()<.17||Math.abs(x-river(z))<115)continue
-    const height=4+random()**3*(11+Math.max(0,Math.cos(x*.008)*Math.sin(z*.009))*54)
-    transform.makeScale(step*(.35+random()*.44),height,step*(.4+random()*.44))
-    transform.setPosition(x,height/2,z+shore(x)*Math.exp(z/650))
+    const hub=(.5+.5*Math.cos(x*.008)*Math.sin(z*.009))**3
+    const height=4+Math.floor(random()**1.65*(8+hub*53))
+    const w=7+random()*5,d=7+random()*6
+    transform.makeScale(w,height,d)
+    transform.setPosition(x+random()*2-1,height/2+1,z+shore(x)*Math.exp(z/650)+random()*2-1)
     blocks.setMatrixAt(count,transform)
-    blocks.setColorAt(count++,tint.setHex(0x869098).multiplyScalar(.45+.72*random()))
+    const palette=height>20?[0x899ba3,0x586e7a,0xa7b1b2]:[0xc0afa0,0x958579,0xa7a39c,0x859197,0xbdafa2]
+    blocks.setColorAt(count++,tint.setHex(palette[Math.floor(random()*palette.length)]).multiplyScalar(.55+.54*random()))
   }
   blocks.count=count
   district.add(blocks)
@@ -88,10 +94,10 @@ export function metropolis(scene:T.Scene){
   sea.position.y=-2.5
   district.add(sea)
   const animate=ruins(district,terrain,blocks,river)
-  return (distance:number,t:number,id:number,tier:number,force:boolean,time:number)=>{
+  return (distance:number,t:number,id:number,tier:number,force:boolean,time:number,camera:T.Camera,target:T.Vector3)=>{
     sea.material.uniforms.clock.value=time
     district.visible=force||distance>600
-    sea.visible=force||distance>830
-    if(district.visible)return animate(t,id,tier,time)
+    sea.visible=distance>830||Math.abs(target.x)>680||target.z< -610
+    if(district.visible)return animate(t,id,tier,time,camera,target)
   }
 }

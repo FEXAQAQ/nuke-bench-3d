@@ -327,9 +327,13 @@ export function world(canvas:HTMLCanvasElement){
         controls.maxDistance=10000
         controls.target.set(-1520,3,-920)
         camera.position.set(-1430,165,-920+Math.max(310,435/camera.aspect))
+      }else if(view===7){
+        controls.maxDistance=10000
+        controls.target.set(850,8,-310)
+        camera.position.set(910,63,-237)
       }else if(view===2){
-        controls.target.set(0,25,-475)
-        camera.position.set(115,142,-305)
+        controls.target.set(-355,15,-475)
+        camera.position.set(-240,142,-305)
       }else if(view===1){
         controls.target.set(0,4,-161)
         camera.position.set(142,169,-56)
@@ -448,12 +452,12 @@ export function world(canvas:HTMLCanvasElement){
     fog.density=T.MathUtils.lerp(fog.density,.32/Math.max(distance,600),regional)
     fog.color.lerp(new T.Color(0xaac2cd),regional)
     if(regionalView)fog.density=Math.min(fog.density,.00094)
-    const region=suburbs(distance,regionalView?regionalTime:t,modelId,level,regionalView,time)
+    const region=suburbs(distance,regionalView?regionalTime:t,modelId,level,regionalView||inspecting||!running,time,camera,controls.target)
     if(regional>0){
       sun.intensity=T.MathUtils.lerp(sun.intensity,3.3,regional)
       ambient.intensity=T.MathUtils.lerp(ambient.intensity,1.47,regional)
     }
-    ocean.visible=!regionalView&&distance<2700
+    ocean.visible=distance<2700&&(!regionalView||Math.abs(controls.target.x)<680&&controls.target.z> -610)
     weather(camera,time,inspecting?-1:t,level,reduced,regional)
     sail(time,t,uniforms.speed.value,uniforms.height.value,running,inspecting&&t<0)
     const affected=skyline(t,level,modelId)

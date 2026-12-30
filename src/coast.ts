@@ -7,15 +7,16 @@ export const front=[35,48,62,78]
 const noise=new ImprovedNoise()
 // Continuous fault field shared by the mesh, props, foundations and near-field physics.
 export function relief(x:number,z:number){
-  const edge=Math.max(Math.abs(x)-490,-z-374)
-  const ridge=smooth(edge,0,103)*(1-smooth(edge,110,234))*smooth(-z,0,100)
+  // Two offset foothills on the north-west plain, with open coastal approaches.
+  const ridge=(1-smooth(Math.hypot((x+355)/290,(z+484)/105),.13,1))*.56
+    +(1-smooth(Math.hypot((x+584)/128,(z+326)/194),.12,1))*.34
   if(!ridge)return 0
   let height=62
   for(let i=0;i<5;i++){
     const freq=.009*2.07**i
     height+=noise.noise(x*freq,z*freq,8.73+i)*78*.49**i
   }
-  return ridge*Math.max(12,height)
+  return ridge*Math.max(5,height)
 }
 export function field(x:number,z:number,level:number){
   const r=radiusAt(x,z)
