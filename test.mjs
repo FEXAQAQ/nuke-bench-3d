@@ -71,10 +71,16 @@ try{
    await page.getByText('返回報告').click()
    if(process.env.RETRY){
      await page.getByText('再次測試').click()
+     await page.getByText('同條件 1 筆舊成績',{exact:false}).waitFor()
+     assert.match(await page.locator('.bench-info').innerText(),/%/)
+     await page.getByText('同條件 1 筆舊成績',{exact:false}).click()
+     assert.equal(await page.locator('.report select option').count(),1)
+     await page.getByText('再次測試').click()
      await page.waitForTimeout(800)
      await page.setViewportSize({width:800,height:640})
      await page.getByText('返回主畫面').waitFor()
      assert.equal(await page.locator('.score strong').innerText(),'—')
+     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('nuke-bench.history.v2')).length),2)
    }
    await page.getByText('返回主畫面').click()
  }

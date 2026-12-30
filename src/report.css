@@ -45,3 +45,11 @@ section.finished{padding:10px}
 .key{gap:7px}
 .key span{font-size:10px}
 }
+.probes{display:flex;flex-wrap:wrap;gap:6px 20px;margin:8px 0 12px;padding:10px;background:#05182780;border-radius:7px}
+.probes b{font-size:13px;color:#d2f4eb}
+.bench-info{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.bench-info b{display:block;font-size:15px;margin-top:4px;color:#dbecf6}
+.report .hint{font-size:12px;color:#f7c780;margin:10px 0}
+.report details{padding:4px 0;overflow-wrap:anywhere}
+.report select{max-width:100%;padding:7px;color:white;background:#122d40;border-radius:6px;margin:6px 0}
+@media(max-width:620px){.bench-info{grid-template-columns:1fr 1fr}.key{flex-wrap:wrap;font-size:11px}}

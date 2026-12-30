@@ -1,3 +1,4 @@
+import {compact,version} from './bench'
 import {catalog,ranking,cloudLabel,metroWidth} from './catalog'
 import {intro,locations} from './scene'
 import {useLayoutEffect,useRef,useState} from 'react'
@@ -7,13 +8,14 @@ import './lobby.css'
 
 export const levels=catalog.map(v=>v.name)
 type Options={
+  official:boolean,standard:(v:boolean)=>void
   location:number,place:(i:number)=>void
   engine:React.RefObject<ReturnType<typeof world>|null>
   level:number,select:(i:number)=>void,profile:number,choose:(i:number)=>void
   audio:boolean,enable:(v:boolean)=>void,quiet:boolean,reduce:(v:boolean)=>void
   ready:boolean,begin:()=>void,explore:()=>void
 }
-export function Lobby({location,place,engine,level,select,profile,choose,audio,enable,quiet,reduce,ready,begin,explore}:Options){
+export function Lobby({official,standard,location,place,engine,level,select,profile,choose,audio,enable,quiet,reduce,ready,begin,explore}:Options){
   const [archive,setArchive]=useState(level>=4)
   const item=catalog[level]
   const choices=archive?ranking:[0,1,2,3]
@@ -59,7 +61,7 @@ export function Lobby({location,place,engine,level,select,profile,choose,audio,e
     }
     render()
     return ()=>{cancelAnimationFrame(id);resize.disconnect()}
-  },[level,engine,archive])
+  },[level,engine,archive,official])
   return <main className="lobby">
     <div className="mast">
       <div className="wordmark"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M16 2 29 9.5v13L16 30 3 22.5v-13Z"/><path d="M9 20V11l14 10v-9"/></svg>NUKE BENCH <i>3D</i></div>
@@ -79,7 +81,17 @@ export function Lobby({location,place,engine,level,select,profile,choose,audio,e
         </div>
       </div>
       <div className="config">
-        <div className="config-title"><h1>沿海城市壓力測試</h1><i>{intro+10} 秒</i></div>
+        <div className="config-title"><h1>沿海城市壓力測試</h1><i>{intro+(official?60:10)} 秒</i></div>
+        <div className="loads sites mode-tabs">
+          <button aria-pressed={!official} onClick={()=>standard(false)}>自由測試</button>
+          <button aria-pressed={official} onClick={()=>standard(true)}>正式跑分</button>
+        </div>
+        {official?<div className="protocol">
+          <small>BENCHMARK　/　{version}</small>
+          <h2>1080p　·　{compact?'精簡':'桌面'}組</h2>
+          <p>固定沿海場景與鏡位，關閉音效。預熱 7 秒後連續測量 6 輪，每輪 10 秒。</p>
+          <p>請保持分頁可見，勿改變視窗大小。減弱動效會獨立分組。</p>
+        </div>:<>
         <div className="loads sites archive-tabs">
           <button aria-pressed={!archive} onClick={()=>{setArchive(false);if(level>=4)select(3)}}>經典四款</button>
           <button aria-pressed={archive} onClick={()=>{setArchive(true);if(!item.mt)select(3)}}>歷史核試 Top 10</button>
@@ -94,8 +106,9 @@ export function Lobby({location,place,engine,level,select,profile,choose,audio,e
         <div className="loads sites" role="group" aria-label="投放位置">{locations.map((v,i)=><button key={v} aria-pressed={location===i} onClick={()=>place(i)}>{v}</button>)}</div>
         <h2>渲染負載 <i>{['原生尺寸 · 最高 300 萬像素','369 萬像素 × 2','829 萬像素 × 4'][profile]}</i></h2>
         <nav className="loads" aria-label="渲染負載">{profiles.map((name,i)=><button key={name} aria-pressed={profile===i} onClick={()=>choose(i)}>{name}</button>)}</nav>
+        </>}
         <div className="switches">
-          <label><input type="checkbox" checked={audio} onChange={e=>enable(e.target.checked)}/>爆炸音效</label>
+          <label><input type="checkbox" disabled={official} checked={!official&&audio} onChange={e=>enable(e.target.checked)}/>爆炸音效</label>
           <label><input type="checkbox" checked={quiet} onChange={e=>reduce(e.target.checked)}/>減弱閃光與震動</label>
         </div>
         <button className="primary" disabled={!ready} onClick={begin}>{ready?'開始測試':'載入場景中…'}<svg viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>

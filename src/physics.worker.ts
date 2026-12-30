@@ -4,7 +4,7 @@ import {shoreDrop} from './coast'
 import R from '@dimforge/rapier3d-compat'
 
 export type Block = {x:number,y:number,z:number,w:number,h:number,d:number,car?:boolean}
-type Message = {location:number,id:number,level:number,blocks:Block[],time:number}
+type Message = {probe?:boolean,location:number,id:number,level:number,blocks:Block[],time:number}
 let world:R.World
 const ground:{body:R.RigidBody,x:number,z:number}[]=[]
 let step=0, generation=-1
@@ -73,7 +73,18 @@ function advance({time,level}:Message){
 R.init().then(()=>{
   self.onmessage=({data}:MessageEvent<Message>)=>{
     if(data.id!==generation)reset(data)
+    let baseline=0
+    if(data.probe){
+      advance({...data,time:.5})
+      reset(data)
+      const begin=performance.now()
+      advance({...data,time:2})
+      baseline=performance.now()-begin
+      reset(data)
+    }
+    const start=performance.now(),before=step
     advance(data)
+    const elapsed=step>before?performance.now()-start:0
     const poses=new Float32Array(pieces.length*7)
     let active=0,wet=0
     pieces.forEach(({body,blast,wet:washed},i)=>{
@@ -82,7 +93,7 @@ R.init().then(()=>{
       const v=body.translation(),q=body.rotation()
       poses.set([v.x,v.y,v.z,q.x,q.y,q.z,q.w],7*i)
     })
-    self.postMessage({id:generation,poses,active,wet,step},{transfer:[poses.buffer]})
+    self.postMessage({id:generation,poses,active,wet,step,elapsed,baseline},{transfer:[poses.buffer]})
   }
   self.postMessage({ready:true})
 })

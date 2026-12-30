@@ -1,3 +1,4 @@
+import {instruments,compact} from './bench'
 import {metropolis} from './metro'
 import {wideShot,metre} from './catalog'
 import {origin,site,locate,intro} from './scene'
@@ -20,6 +21,15 @@ import { waterfront } from './waterfront'
 export function world(canvas:HTMLCanvasElement){
   const renderer = new T.WebGLRenderer({canvas,antialias:true})
   const composite=lens(renderer)
+  const meter=instruments(renderer)
+  let official=false,physicsMs=0,probe=false,baseline=0
+  function standard(on:boolean){
+    official=on
+    probe=on
+    baseline=0
+    canvas.classList.toggle('fixed-resolution',on)
+    resize()
+  }
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(45,1,.5,1600)
   scene.background = new T.Color(0xc4cbd1)
   const weather=daylight(scene)
@@ -46,9 +56,9 @@ export function world(canvas:HTMLCanvasElement){
     controls.update()
   }
   function resize(){
-    renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<760?1:1.5))
-    renderer.setSize(innerWidth,innerHeight,false)
-    camera.aspect=innerWidth/innerHeight
+    renderer.setPixelRatio(official?1:Math.min(devicePixelRatio,innerWidth<760?1:1.5))
+    renderer.setSize(official?1920:innerWidth,official?1080:innerHeight,false)
+    camera.aspect=official?16/9:innerWidth/innerHeight
     camera.updateProjectionMatrix()
   }
   home()
@@ -206,6 +216,8 @@ export function world(canvas:HTMLCanvasElement){
     active=data.active
     wet=data.wet
     step=data.step
+    physicsMs+=data.elapsed
+    if(data.baseline)baseline=data.baseline
     const poses:Float32Array=data.poses
     transforms.forEach((matrix,i)=>{
       dummy.position.fromArray(poses,i*7)
@@ -373,7 +385,7 @@ export function world(canvas:HTMLCanvasElement){
     const smooth=T.MathUtils.smoothstep
     if(t<0)return
     const pull=smooth(t,.19,3.25)
-    const wide=innerWidth<innerHeight?1.5:1
+    const wide=!official&&innerWidth<innerHeight?1.5:1
     const size=magnification[level]
     const reveal=smooth(t,3.6,9)
     const distance=((site===0?135:104)+(44+level*37)*pull+reveal*(62+level*13))*wide
@@ -463,7 +475,10 @@ export function world(canvas:HTMLCanvasElement){
     const affected=skyline(t,level,modelId)
     burn(t,level,time,modelId)
     effects(t,level,camera,running&&(!inspecting||panorama&&cloud>0),reduced,cloud)
+    if(probe&&running&&meter.warm(t))probe=false
+    const measure=running&&!inspecting&&t>=0&&meter.begin()
     const load=composite(scene,camera,t,level,reduced,running&&!inspecting,t<-.85?0:profile)
+    if(measure)meter.end()
     const ruler=document.getElementById('ruler')
     if(ruler){
       const point=new T.Vector3(0,0,origin)
@@ -476,7 +491,7 @@ export function world(canvas:HTMLCanvasElement){
         ruler.style.height=size+'%'
       }
     }
-    return {...renderer.info.render,...load,ready:ready&&kit.ready,failed,region,affected,active,wet,step}
+    return {...renderer.info.render,...load,ready:ready&&kit.ready,failed,region,affected,active,wet,step,physicsMs,baseline,fullKit:compact||kit.active}
   }
   function prepare(next:number,quiet=false,workload=0,location=1,model=next){
     modelId=model
@@ -499,6 +514,10 @@ export function world(canvas:HTMLCanvasElement){
       controls.target.z=origin
       camera.position.z+=origin
       if(site===0)camera.position.y+=80
+      if(official){
+        camera.position.set(87,62,137).multiplyScalar(.83+next*.29)
+        controls.enabled=false
+      }
       controls.update()
     }
     id++
@@ -506,18 +525,20 @@ export function world(canvas:HTMLCanvasElement){
     displayModels.forEach((model,i)=>{model.visible=i===modelId})
     busy=false
     step=-1
+    physicsMs=0
+    meter.reset()
     active=wet=0
     const list=batches.get(cube)!
     if(!kit.active)for(const p of parts)buildings.setMatrixAt(p.index,list[p.index][0])
     buildings.instanceMatrix.needsUpdate=true
     if(ready){
       busy=true
-      worker.postMessage({id,location:site,time:0,level,blocks})
+      worker.postMessage({id,location:site,time:0,level,blocks,probe})
     }
     ocean.geometry.dispose()
     ocean.geometry=water(level)
     uniforms.height.value=site===0?0:[9,16,23,32][level]
     uniforms.speed.value=wave[level]
   }
-  return {home,overview,prepare,render,inspect,preview,locate,state:()=>({ready:ready&&kit.ready,failed})}
+  return {standard,meter,home,overview,prepare,render,inspect,preview,locate,state:()=>({ready:ready&&kit.ready,failed})}
 }
