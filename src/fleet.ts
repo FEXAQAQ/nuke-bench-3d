@@ -19,7 +19,7 @@ function vessel(kind:Kind){
   function box(x:number,y:number,z:number,w:number,h:number,d:number,color:number){
     paint(new T.BoxGeometry(w,h,d).translate(x,y,z),color)
   }
-  const white=0xfff7de,navy=0x102a46,red=0xe74b29
+  const white=0xe6e3d8,navy=0x242e38,red=0x863c2d
   const outline=new T.Shape()
   outline.moveTo(-9,-2.2)
   for(const [x,z] of [[5,-2.2],[8,-1.4],[10,0],[8,1.4],[5,2.2],[-9,2.2]])outline.lineTo(x,z)
@@ -33,7 +33,7 @@ function vessel(kind:Kind){
     for(let row=0;row<3;row++)for(let col=0;col<4;col++){
       const x=-3.3+col*2.8
       for(let j=0;j<1+(col+row)%2;j++)
-        box(x,2.39+j*1.14,(row-1)*1.35,2.69,1.1,1.28,[0xe35124,0xffb11b,0x169e95,0x2872c1][(row+col+j)%4])
+        box(x,2.39+j*1.14,(row-1)*1.35,2.69,1.1,1.28,[0x944738,0xb68e50,0x436465,0x455970][(row+col+j)%4])
     }
     box(-6.6,3,0,3,2.5,3.8,white)
     box(-6.6,4.5,0,3.2,.62,4.1,navy)
@@ -55,6 +55,22 @@ function vessel(kind:Kind){
       paint(canvas,c)
     }
   }
+  if(innerWidth>=760){
+    for(const sign of [-1,1]){
+      box(-2,2.18,sign*2.16,13.9,.045,.045,white)
+      for(let x=-8;x<=5;x++)box(x,2,sign*2.16,.042,.4,.042,white)
+    }
+    if(kind!=='sail'){
+      const x=kind==='cargo'?-5.8:-1
+      box(x,6.45,0,.09,2.8,.09,white)
+      box(x,7.36,0,.12,.08,1.56,white)
+      box(x,7.84,0,.29,.16,.29,navy)
+      for(const sign of [-1,1])for(let i=-4;i<=4;i++){
+        if(kind==='ferry')box(i,4.5,sign*1.8,.08,1,.06,white)
+        else box(-6.6+i*.31,3.62,sign*1.91,.19,.23,.04,navy)
+      }
+    }
+  }
   return mergeGeometries(parts)
 }
 
@@ -71,6 +87,7 @@ export function fleet(scene:T.Scene){
   ]
   const ships=routes.map(([kind,start,z,size,speed])=>{
     const ship=new T.Mesh(designs[kind],mat)
+    ship.castShadow=ship.receiveShadow=true
     ship.scale.setScalar(size)
     scene.add(ship)
     return {ship,start,z,size,speed,vy:0,vr:0,vp:0,flood:0,roll:0,pitch:0,drift:0,velocity:0}

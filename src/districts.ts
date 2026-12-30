@@ -1,16 +1,18 @@
 import * as T from 'three'
+import {front,field} from './coast'
+import {masonry} from './masonry'
 
 // Art direction in arbitrary scene units. No real-world yield conversion.
 export const reach=[90,165,245,340]
-export const front=[35,48,62,78]
+export {front}
 export const wave=[9,13,18,24]
 export const magnification=[1.5,2.25,3,3.8]
 
 export function districts(scene:T.Scene,rand:()=>number){
   const towers:{x:number,y:number,z:number,h:number,w:number,d:number,color:number,seed:number,r:number}[]=[]
-  const glass=[0x158bae,0x167f90,0x254974,0x41b4b7,0x4674ae,0xa7deeb]
-  const homes=[0xffdda2,0xff9367,0xffedcd,0x8fcebb,0xf6b65e,0xfff6e2]
-  const tiles=[0xc64c35,0xd87637,0x368082,0xf29b50,0x987054]
+  const glass=[0x68757d,0x87979c,0x596671,0x758684,0x848c92,0xadb1ae]
+  const homes=[0xb3a897,0xa38a79,0xc3bcad,0x8a908d,0x927f70,0xb6b5af]
+  const tiles=[0x856456,0x76615b,0x697071,0x917e71,0x777570]
   for(let x=-480;x<=480;x+=12)for(let z=-12;z>=-366;z-=13){
     if(Math.abs(x)<84 && z>-60)continue
     const cluster=(.5+.5*Math.cos((x+67)*.047)*Math.sin(z*.035))**3
@@ -21,32 +23,7 @@ export function districts(scene:T.Scene,rand:()=>number){
       color:palette[Math.floor(rand()*palette.length)],seed:rand(),r:Math.hypot(x,z-16)})
   }
   const mobile=innerWidth<760
-  const mat=new T.MeshStandardMaterial({roughness:.78})
-  mat.onBeforeCompile=shader=>{
-    const varyings='varying vec3 facade; varying vec3 localNormal; varying float towerHeight;\n'
-    shader.vertexShader=varyings+shader.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      localNormal=normal;
-      towerHeight=length(instanceMatrix[1].xyz);
-      facade=(position+.5)*vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
-    `)
-    shader.fragmentShader=varyings+shader.fragmentShader.replace('#include <color_fragment>',`
-      #include <color_fragment>
-      if(localNormal.y>.97){
-        diffuseColor.rgb=mix(vec3(.66,.195,.076),vec3(.71,.84,.9),smoothstep(8.,18.,towerHeight));
-      }else if(abs(localNormal.y)<.97){
-        float office=smoothstep(12.,22.,towerHeight);
-        vec2 tile=vec2((facade.x+facade.z)*.68,facade.y*.58);
-        vec2 edge=abs(fract(tile)-.5);
-        float window=(1.-smoothstep(.24,.38,edge.x-.14*office))*(1.-smoothstep(.20,.32,edge.y-.10*office));
-        float lit=step(.94,fract(sin(dot(floor(tile),vec2(33.1,5.37)))*712.));
-        vec3 pane=mix(vec3(.022,.092,.16),vec3(.035,.35,.54),office*facade.y/towerHeight);
-        diffuseColor.rgb=mix(diffuseColor.rgb,mix(pane,vec3(1.,.65,.18),lit),window*.9);
-        diffuseColor.rgb*=.62+.38*smoothstep(0.,6.,facade.y);
-        if(office>.5 && fract(tile.y*.25)<.045) diffuseColor.rgb+=vec3(.24,.29,.31);
-      }
-    `)
-  }
+  const mat=masonry()
   const box=new T.BoxGeometry()
   const walls=new T.InstancedMesh(box,mat,towers.length)
   const roofs=new T.InstancedMesh(box,new T.MeshStandardMaterial(),towers.length)
@@ -59,18 +36,24 @@ export function districts(scene:T.Scene,rand:()=>number){
   }),towers.length)
   dust.frustumCulled=false
   scene.add(walls,dust)
-  const slabs=new T.InstancedMesh(box,mat,towers.length*3)
+  const slabs=new T.InstancedMesh(mobile?box:new T.BoxGeometry(1,1,3,2,3),masonry(true),towers.length*3)
   slabs.frustumCulled=false
-  slabs.receiveShadow=true
+  slabs.castShadow=slabs.receiveShadow=true
   scene.add(slabs)
   const obj=new T.Object3D(),tint=new T.Color()
-  let previous=-2
+  let previous=-2,prepared=-1,total=0
+  let foundations:ReturnType<typeof field>[]=[]
   return (t:number,level:number)=>{
-    if(t<0 && previous===-1)return 0
+    if(prepared!==level){
+      foundations=towers.map(({x,z})=>field(x,z,level))
+      prepared=level
+    }else if(t<0 && previous===-1 || t===previous)return total
     previous=t<0?-1:t
     let count=0,affected=0,blocks=0
     towers.forEach(({x,y,z,h,w,d,color,seed,r},i)=>{
-      const age=r<=reach[level]?t-r/front[level]:-1
+      const {depth,start}=foundations[i]
+      const drop=depth*T.MathUtils.smoothstep(t-start,0,1.1)
+      const age=r<=reach[level]?t-r/front[level]:depth>1.65?t-start:-1
       if(age>0)affected++
       const segments=age<=0?1:mobile?2:h>20?4:3
       const span=h/segments
@@ -84,7 +67,7 @@ export function districts(scene:T.Scene,rand:()=>number){
         const spread=f*(j+1)*(.8+seed*2.5)
         const half=(Math.cos(angle)*span+Math.sin(angle)*d)*.5
         const base=Math.max(half+j*f*.55,span*(j+.5)-local*local*9)
-        obj.position.set(x-spread*Math.sin(bearing),y+base,z-spread*Math.cos(bearing))
+        obj.position.set(x-spread*Math.sin(bearing),y+base-drop,z-spread*Math.cos(bearing))
         obj.rotation.set(-angle,bearing*f,0,'YXZ')
         obj.scale.set(w,span,d)
         obj.updateMatrix()
@@ -96,7 +79,7 @@ export function districts(scene:T.Scene,rand:()=>number){
       const length=span
       if(!mobile){
         const high=h>18, cap=high?1.6:.5
-        const roof=high?0xe7f6ff:tiles[Math.floor(seed*tiles.length)]
+        const roof=high?0x85898a:tiles[Math.floor(seed*tiles.length)]
         obj.translateY(length/2+cap*.46)
         obj.scale.set(w*(high?.87:1.04),cap,d*(high?.87:1.04))
         obj.updateMatrix()
@@ -108,7 +91,7 @@ export function districts(scene:T.Scene,rand:()=>number){
         obj.scale.set(spire?.42:w*.45,rise,spire?.42:d*.42)
         obj.updateMatrix()
         crowns.setMatrixAt(i,obj.matrix)
-        crowns.setColorAt(i,tint.setHex(high?color:0xfff0cb).multiplyScalar(1-.45*fall))
+        crowns.setColorAt(i,tint.setHex(high?color:0x98938b).multiplyScalar(1-.45*fall))
       }
       if(age>0 && age<4.5){
         const s=(5+seed*10)*Math.sin(age*Math.PI/4.5)
@@ -125,6 +108,7 @@ export function districts(scene:T.Scene,rand:()=>number){
     walls.instanceColor!.needsUpdate=true
     if(!mobile)roofs.instanceColor!.needsUpdate=crowns.instanceColor!.needsUpdate=true
     for(const mesh of [walls,roofs,crowns,dust])mesh.instanceMatrix.needsUpdate=true
+    total=affected
     return affected
   }
 }

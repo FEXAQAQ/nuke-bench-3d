@@ -27,6 +27,7 @@ export function aftermath(scene:T.Scene){
         seed=instanceMatrix[3].x*.1+instanceMatrix[3].z;
         vec4 p=modelViewMatrix*instanceMatrix[3];
         p.xy+=position.xy*vec2(instanceMatrix[0].x,instanceMatrix[1].y);
+        p.x+=uv.y*uv.y*instanceMatrix[1].y*.25;
         gl_Position=projectionMatrix*p;
       }`,
     fragmentShader:`
@@ -40,7 +41,8 @@ export function aftermath(scene:T.Scene){
         float f=.64*texture2D(grain,coord).r+.36*texture2D(grain,coord*2.34).r;
         float dist=abs(q.x+.15*sin(seed+q.y*8.+age)+.35*(f-.5));
         float a=(1.-smoothstep(.04,.76,dist+.28*q.y-.4*(f-.5)))*(1.-smoothstep(.42,1.,q.y));
-        float fire=1.-smoothstep(.02,.3,q.y+dist*.3-f*.18);
+        a*=smoothstep(.0,.115,q.y+.035*(f-.8));
+        float fire=(1.-smoothstep(.055,.24,q.y+dist*.37-f*.17))*smoothstep(.02,.08,q.y);
         vec3 c=mix(vec3(.024,.019,.021)*(.2+f*3.),vec3(2.5,.18+.58*fire*f,.008),fire);
         gl_FragColor=vec4(c,a*(.68+fire*.32));
       }`
@@ -67,7 +69,7 @@ export function aftermath(scene:T.Scene){
       if(u<=0 || r>reach[level])continue
       if(shoreDrop(x,z,t,level)>1.35)continue
       const height=size*(1.6+k*3)*T.MathUtils.smoothstep(u,0,2.3)
-      smoke.setMatrixAt(n++,m.makeScale(size*1.4,height,1).setPosition(x+2*k,2+height/2,z))
+      smoke.setMatrixAt(n++,m.makeScale(size*(1.15+k),height,1).setPosition(x+2*k,-.55+height/2,z))
     }
     debris.visible=t>0
     if(t>0){

@@ -6,6 +6,7 @@ import { districts, wave, magnification } from './districts'
 import { eruption } from './eruption'
 import { aftermath } from './aftermath'
 import {coast,shoreDrop} from './coast'
+import { masonry } from './masonry'
 import { lens } from './lens'
 import { daylight } from './sky'
 import { fleet } from './fleet'
@@ -14,9 +15,9 @@ export function world(canvas:HTMLCanvasElement){
   const renderer = new T.WebGLRenderer({canvas,antialias:true})
   const composite=lens(renderer)
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(45,1,.5,1600)
-  scene.background = new T.Color(0x94cae7)
+  scene.background = new T.Color(0xc4cbd1)
   const weather=daylight(scene)
-  scene.fog = new T.FogExp2(0xa7cee4,.00138)
+  scene.fog = new T.FogExp2(0xbac1c5,.00186)
   const controls = new OrbitControls(camera,canvas)
   controls.enablePan=false
   controls.maxPolarAngle=1.46
@@ -36,18 +37,18 @@ export function world(canvas:HTMLCanvasElement){
   home()
   resize()
   window.addEventListener('resize',resize)
-  const sun=new T.DirectionalLight(0xffebca,2.3)
-  sun.position.set(-160,230,95)
+  const sun=new T.DirectionalLight(0xffdfb6,3.1)
+  sun.position.set(-227,146,72)
   if(innerWidth>=760){
     renderer.shadowMap.enabled=true
     renderer.shadowMap.type=T.PCFShadowMap
     sun.castShadow=true
-    sun.shadow.mapSize.set(1536,1536)
-    sun.shadow.normalBias=.18
+    sun.shadow.mapSize.set(3072,3072)
+    sun.shadow.normalBias=.07
     Object.assign(sun.shadow.camera,{left:-220,right:220,bottom:-220,top:220,near:1,far:700})
     sun.shadow.camera.updateProjectionMatrix()
   }
-  const ambient=new T.HemisphereLight(0xfffaff,0x99bbdd,1.48)
+  const ambient=new T.HemisphereLight(0xc5d7eb,0x8b7f74,1.13)
   scene.add(sun,ambient)
   let seed=875
   const random=()=> (seed=seed*16807%2147483647)/2147483647
@@ -70,21 +71,15 @@ export function world(canvas:HTMLCanvasElement){
     for(let z=-12;z>-55;z-=9){
       if(x===-18 && z===-12)continue
       const a=x+4.5,h=2+random()**2*(Math.abs(a)<21?23:11)
-      const color=[0xffedd5,0x9eb9ca,0xe2ac83,0xdde6e7,0x7098ad][Math.floor(random()*5)]
+      const color=[0xbab3a6,0x808b8e,0x998376,0xb3b4b2,0x6f7b80][Math.floor(random()*5)]
       const floors=Math.ceil(h/3.5),height=h/floors
       for(let f=0;f<floors;f++){
         const list=batches.get(cube)!,first=list.length
         const y=1.41+(f+.5)*height
         add(a,y,z,5,height,6,color)
         if(f===floors-1){
-          add(a,h+1.5,z,5.2,.25,6.2,0xfff5db)
+          add(a,h+1.5,z,5.2,.25,6.2,0x8d8881)
           add(a,h+1.9,z,2,.7,2,0x81929d)
-        }
-        for(let j=y-height/2+.85;j<y+height/2-.3;j+=1.55){
-          add(a,j,z+3,4,.64,.08,0x32536b)
-          add(a+2.5,j,z,.08,.64,5,0x35516a)
-          add(a,j,z-3,4,.64,.08,0x32536b)
-          add(a-2.5,j,z,.08,.64,5,0x35516a)
         }
         // Cut shore facades and slabs together so the windows follow their own pieces.
         const original=list.splice(first)
@@ -107,7 +102,7 @@ export function world(canvas:HTMLCanvasElement){
     }
     for(const a of [x+2,x+6]){
       shoreProp(a,2,-2.5,.24,1.6,.24,0x754833)
-      shoreProp(a,3,-2.5,1,1.4,1,0x339560,rock)
+      shoreProp(a,3,-2.5,1,1.4,1,0x465742,rock)
     }
   }
   for(const x of [-32,23,36]){
@@ -121,62 +116,28 @@ export function world(canvas:HTMLCanvasElement){
     model.position.set(23,1.4,13)
     scene.add(model)
   })
-  // A continuous green belt hides the rectangular edge of the city.
-  const hill=new T.IcosahedronGeometry(1)
-  const leaves=[0x16684a,0x24844e,0x469c4c,0x84b644]
-  // Fold a continuous strip around the three inland sides of the street grid.
-  const ridge=new T.PlaneGeometry(1,1,156,14)
-  const pos=ridge.attributes.position
-  const colors=new T.BufferAttribute(new Float32Array(pos.count*3),3)
-  const shade=new T.Color()
-  for(let i=0;i<pos.count;i++){
-    const u=(i%157-78)/44, v=Math.floor(i/157)/14
-    const edge=Math.max(0,Math.abs(u)-1)
-    const inland=1+v*.62
-    const x=T.MathUtils.clamp(u,-1,1)*490*inland
-    const z=(-374+edge*500)*inland
-    const relief=56+20*Math.sin(u*23+v*8)+18*Math.sin(u*9-v*7)+random()*21
-    const y=Math.sin(Math.PI*v)**.85*relief*T.MathUtils.smoothstep(-z,0,150)-3
-    pos.setXYZ(i,x+random()*7,y,z+random()*7)
-    shade.setHex(0x37874d).lerp(new T.Color(0x497da2),v).multiplyScalar(.75+random()*.38)
-    colors.setXYZ(i,shade.r,shade.g,shade.b)
-  }
-  ridge.setAttribute('color',colors)
-  scene.add(new T.Mesh(ridge,new T.MeshStandardMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide})))
-  add(0,-2,-221,990,6,318,0x85ae55)
-  for(const sign of [-1,1])add(sign*288,-2,-31,414,6,62,0x85ae55)
-  for(let z=-18.5;z>-376;z-=13){
-    const split=z>-60
-    for(const sign of [-1,1])add(sign*(split?286:245),1.04,z,split?409:490,.06,1.7,0x354657)
-  }
-  for(let x=-474;x<=474;x+=12){
-    const gap=Math.abs(x)<84?60:0
-    add(x,1.05,-189-gap/2,1.7,.06,364-gap,0x354657)
-  }
-  // Continue the waterfront boulevard, promenade and tree line on both sides.
+  const hill=new T.IcosahedronGeometry(1,innerWidth<760?0:1)
+  const leaves=[0x374e40,0x405442,0x596345,0x697052]
   for(const side of [-1,1]){
-    add(side*287.5,1.06,-4.9,415,.15,3.7,0x394e5a)
-    add(side*287.5,1.09,-1.5,415,.21,3,0xffda8d)
     for(let x=81;x<494;x+=5){
-      add(side*x,1.16,-5,2.6,.03,.14,0xfff8c4)
-      add(side*x,2,-2.3,.32,2,.32,0x734532)
-      add(side*x,3.15,-2.3,1.7,2,1.6,leaves[Math.floor(random()*4)],hill)
+      shoreProp(side*x,2,-2.3,.32,2,.32,0x734532)
+      shoreProp(side*x,3.15,-2.3,1.7,2,1.6,leaves[Math.floor(random()*4)],hill)
     }
     for(const port of [118,310,424]){
       const center=side*port
-      add(center,.35,8,44,1.65,17,0xb69772)
-      add(center,1.2,16,44,.2,.8,0xffca42)
+      shoreProp(center,.35,8,44,1.65,17,0xb69772)
+      shoreProp(center,1.2,16,44,.2,.8,0xffca42)
       for(let j=-18;j<=18;j+=4){
         for(let k=0;k<3;k++){
           const height=1.45*(1+Math.floor(random()*2))
-          add(center+j,1.2+height/2,3+k*2.1,3.8,height,1.85,[0xd94a2c,0xf39f22,0x1b7089,0xf6e8bc][Math.floor(random()*4)])
+          shoreProp(center+j,1.2+height/2,3+k*2.1,3.8,height,1.85,[0xd94a2c,0xf39f22,0x1b7089,0xf6e8bc][Math.floor(random()*4)])
         }
       }
       for(const dx of [-13,13]){
-        for(const leg of [-1,1])add(center+dx+leg*1.8,6,12,.7,10,2,0xf37726)
-        add(center+dx,11,16,1.2,1,19,0xffa21c)
-        add(center+dx,10,12,5,1.7,3,0xe85424)
-        add(center+dx,8,23,.13,6,.13,0x21304a)
+        for(const leg of [-1,1])shoreProp(center+dx+leg*1.8,6,12,.7,10,2,0xf37726)
+        shoreProp(center+dx,11,16,1.2,1,19,0xffa21c)
+        shoreProp(center+dx,10,12,5,1.7,3,0xe85424)
+        shoreProp(center+dx,8,23,.13,6,.13,0x21304a)
       }
     }
   }
@@ -185,19 +146,19 @@ export function world(canvas:HTMLCanvasElement){
     const park=Math.abs(x/12+Math.floor(-z/78)*3)%11===3 && (-z-12)%78<26
     if(park){
       for(const dx of [-4,4])for(const dz of [-4,4])
-        add(x+dx,3,z+dz,2.4,3.8,2.4,leaves[Math.floor(random()*4)],hill)
+        shoreProp(x+dx,3,z+dz,2.4,3.8,2.4,leaves[Math.floor(random()*4)],hill)
     }else if(z>-160 && x%24===0){
-      add(x+4.6,2.5,z+4.9,1.45,2.45,1.55,leaves[Math.floor(random()*4)],hill)
+      shoreProp(x+4.6,2.5,z+4.9,1.45,2.45,1.55,leaves[Math.floor(random()*4)],hill)
     }
   }
   const skyline=districts(scene,random)
   const meshes=new Map<T.BufferGeometry,T.InstancedMesh>()
   let buildings!:T.InstancedMesh
   for(const [geometry,list] of batches){
-    const mesh=new T.InstancedMesh(geometry,new T.MeshStandardMaterial({flatShading:true}),list.length)
+    const mesh=new T.InstancedMesh(geometry,geometry===cube?masonry():new T.MeshStandardMaterial({roughness:1}),list.length)
     list.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color)})
     scene.add(mesh)
-    mesh.receiveShadow=true
+    mesh.castShadow=mesh.receiveShadow=true
     meshes.set(geometry,mesh)
     if(geometry===cube)buildings=mesh
   }
@@ -254,6 +215,7 @@ export function world(canvas:HTMLCanvasElement){
         p.y=.24*sin(p.x*.22+p.z*.28+clock*1.25)+.13*cos(p.z*.65-clock*1.54)+.065*sin(p.x*1.13-p.z*.52+clock*2.)+height*crest*exp(-r*.007);
         p.y+=runup*(2.8+.11*height)*exp(-r*.008);
         p.y-=height*.17*exp(-r*.074)*smoothstep(0.,.2,age)*(1.-smoothstep(.2,1.3,age));
+        p.y*=1.-smoothstep(310.,530.,r);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
@@ -275,9 +237,9 @@ export function world(canvas:HTMLCanvasElement){
         float fresnel=pow(1.-clamp(dot(n,eye),0.,1.),3.);
         vec3 reflection=reflect(-eye,n);
         float glitter=pow(max(0.,dot(reflection,normalize(vec3(-.6,.48,-.68)))),96.);
-        vec3 c=mix(vec3(.019,.18,.31),vec3(.065,.58,.57),exp(-abs(p.z)*.043)+crest*.26);
-        c=mix(c,vec3(.52,.74,.85),fresnel*.64)+vec3(.58,.54,.48)*glitter;
-        c+=.12*n.z+.07*n.x;
+        vec3 c=mix(vec3(.05,.15,.21),vec3(.16,.32,.33),exp(-abs(p.z)*.043)+crest*.26);
+        c=mix(c,vec3(.68,.74,.8),.08+fresnel*.84)+vec3(.44,.4,.36)*glitter;
+        c+=.055*n.z+.037*n.x;
         c=mix(c,vec3(.73,.95,1.),.6*(1.-smoothstep(.1,1.6,abs(p.z+.5+ripples.x)))*step(abs(p.x),495.)*(1.-smoothstep(.1,1.,age)));
         if(age>=0.){
           vec2 ray=normalize(cameraPosition.xz-vec2(0.,16.));
@@ -293,7 +255,8 @@ export function world(canvas:HTMLCanvasElement){
           c+=vec3(.35,.45,.49)*smoothstep(.23,.62,foam)*crest;
           c+=vec3(1.,.39,.07)*exp(-stripe*.12-length(delta)*.013-age*.62)*1.65;
         }
-        gl_FragColor=vec4(mix(pow(max(c,vec3(0.)),vec3(2.2)),horizon,smoothstep(250.,630.,length(p))),1.);
+        float mist=max(smoothstep(250.,630.,length(cameraPosition-p)),smoothstep(535.,805.,length(p.xz)));
+        gl_FragColor=vec4(mix(pow(max(c,vec3(0.)),vec3(2.2)),horizon,mist),1.);
         #include <colorspace_fragment>
       }`
   })
@@ -334,14 +297,22 @@ export function world(canvas:HTMLCanvasElement){
   const saved=new T.Vector3(),target=new T.Vector3()
   let reduced=false,tracking=false,profile=0
   let inspecting=false
-  function inspect(on:boolean){
+  function inspect(on:boolean,view=0){
     inspecting=on
     controls.enabled=on
     controls.enablePan=on
     controls.minDistance=on?10:38
     if(on){
-      controls.target.set(0,1,-10)
-      camera.position.set(34,71,65)
+      if(view===2){
+        controls.target.set(0,25,-475)
+        camera.position.set(115,142,-305)
+      }else if(view===1){
+        controls.target.set(0,4,-161)
+        camera.position.set(142,169,-56)
+      }else{
+        controls.target.set(0,1,-10)
+        camera.position.set(34,71,65)
+      }
       controls.update()
     }
   }
@@ -353,14 +324,14 @@ export function world(canvas:HTMLCanvasElement){
       controls.update()
       tracking=false
     }
-    fog.density=.00138-(reduced?0:.00052*T.MathUtils.smoothstep(t,1,6)*magnification[level]/3.8)
+    fog.density=.00186-(reduced?0:.00052*T.MathUtils.smoothstep(t,1,6)*magnification[level]/3.8)
     const haze=inspecting?0:T.MathUtils.smoothstep(t,1,6)*(.32+.16*level)
     const impact=t<0?0:Math.exp(-t*.48)*(reduced?.35:1)
     fog.density+=.00064*haze
-    ambient.intensity=1.48-impact*1.16-haze*.94
-    sun.intensity=2.3-impact*1.99-haze*1.62
-    sky.setHex(0x94cae7).lerp(new T.Color(0x2f2439),impact).lerp(new T.Color(0x76584a),haze)
-    fog.color.setHex(0xa7cee4).lerp(new T.Color(0x71434a),impact).lerp(new T.Color(0x8c6852),haze)
+    ambient.intensity=1.33-impact*.81-haze*.68
+    sun.intensity=3.1-impact*2.79-haze*2.18
+    sky.setHex(0xc4cbd1).lerp(new T.Color(0x2f2439),impact).lerp(new T.Color(0x76584a),haze)
+    fog.color.setHex(0xbac1c5).lerp(new T.Color(0x71434a),impact).lerp(new T.Color(0x8c6852),haze)
     if(!running || reduced || inspecting)return
     if(!tracking){
       tracking=true
@@ -390,7 +361,7 @@ export function world(canvas:HTMLCanvasElement){
     for(const {x,z,index,geometry} of props){
       const source=batches.get(geometry)![index][0]
       const drop=shoreDrop(x,Math.min(z,0),t,level)
-      tmp.makeRotationZ(Math.sin(x+z)*Math.min(1.5,drop*.6)).multiply(source)
+      tmp.makeRotationZ(Math.sin(x+z)*Math.min(1.5,Math.max(0,drop-.8)*.4)/Math.max(1,source.elements[0]*.35)).multiply(source)
       tmp.setPosition(x,source.elements[13]-drop,z)
       const mesh=meshes.get(geometry)!
       mesh.setMatrixAt(index,tmp)

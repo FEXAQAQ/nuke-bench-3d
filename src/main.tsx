@@ -144,6 +144,7 @@ function App(){
       </>}
       {mode==='inspect'&&<><small>災後巡覽　·　已隱藏主煙柱</small>
         <p>拖曳旋轉，右鍵平移，滾輪縮放</p>
+        <nav>{['海岸','市區','山脈'].map((name,i)=><button key={name} onClick={()=>engine.current?.inspect(true,i)}>{name}</button>)}</nav>
         <button className="primary" onClick={()=>set('done')}>返回報告</button></>}
       {mode==='done'&&report&&<Report inspect={()=>set('inspect')} result={report} profile={profile} level={level} name={levels[level]} invalid={invalid} reset={reset} retry={begin}/>}
       {mode==='physics-error'&&<><h2>物理引擎載入或執行失敗</h2><button onClick={()=>location.reload()}>重新載入</button></>}

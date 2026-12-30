@@ -49,6 +49,11 @@ try{
    await page.getByText('災後巡覽').click()
    await page.waitForTimeout(550)
    await page.screenshot({path:'test-coast-'+index+'.png'})
+   for(const [view,label] of [['inland','市區'],['ridge','山脈']]){
+     await page.getByRole('button',{name:label,exact:true}).click()
+     await page.waitForTimeout(350)
+     await page.screenshot({path:'test-'+view+'-'+index+'.png'})
+   }
    await page.getByText('返回報告').click()
    if(process.env.RETRY){
      await page.getByText('再次測試').click()
