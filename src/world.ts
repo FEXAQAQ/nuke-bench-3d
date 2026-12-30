@@ -319,7 +319,7 @@ export function world(canvas:HTMLCanvasElement){
   const sky=scene.background as T.Color
   const fog=scene.fog
   const saved=new T.Vector3(),target=new T.Vector3()
-  let reduced=false,tracking=false
+  let reduced=false,tracking=false,profile=0
   function direct(t:number,running:boolean){
     if(!running && tracking){
       controls.enabled=true
@@ -391,10 +391,11 @@ export function world(canvas:HTMLCanvasElement){
     const affected=skyline(t,level)
     burn(t,level)
     effects(t,level,camera,running,reduced)
-    composite(scene,camera,t,level,reduced,running)
-    return {...renderer.info.render,ready,failed,affected,active,wet,step}
+    const load=composite(scene,camera,t,level,reduced,running,profile)
+    return {...renderer.info.render,...load,ready,failed,affected,active,wet,step}
   }
-  function prepare(next:number,quiet=false){
+  function prepare(next:number,quiet=false,workload=0){
+    profile=workload
     reduced=quiet
     if(quiet){saved.copy(camera.position);target.copy(controls.target);tracking=true;home();camera.position.multiplyScalar(.83+next*.29);controls.update()}
     id++

@@ -12,6 +12,8 @@ try{
  const levels=process.env.ALL?[1,2,3,4]:[level]
  for(const index of levels){
    await page.locator('nav button').nth(index-1).click()
+   const profile=Number(process.env.PROFILE||0)
+   await page.locator('nav').nth(1).locator('button').nth(profile).click()
    await page.locator('.primary').click()
    const start=Date.now()
    for(const [name,ms] of [['flight',2450],['burst',4770],['wave',7000],['debris',11000]]){
@@ -19,18 +21,45 @@ try{
      await page.screenshot({path:'test-'+name+'-lv'+index+'.png'})
    }
    await page.getByText('返回主畫面').waitFor()
-   assert.match(await page.locator('section').innerText(),/平均 .* FPS/)
-   await page.screenshot({path:'test-report-'+index+'.png'})
-   assert.match(await page.locator('aside').innerText(),/衝擊 [1-9]\d*\s+湧浪 [1-9]/)
-   assert.match(await page.locator('aside').innerText(),/外圍受損 [1-9]\d* 棟/)
+   assert.match(await page.locator('section').innerText(),/平均 FPS/)
+   assert.match(await page.locator('.score strong').innerText(),/^[1-9]/)
+   await page.getByRole('button',{name:'幀時間'}).click()
+   await page.screenshot({path:'test-report-'+index+'-'+profile+'.png'})
+   const result=await page.locator('.report').innerText()
+   assert.ok(result.includes([1,2,4][profile]+' 次取樣'))
+   assert.equal(await page.locator('.bin').count(),5)
+   await page.getByRole('button',{name:'FPS'}).click()
+   const download=page.waitForEvent('download')
+   await page.getByText('匯出 CSV',{exact:false}).click()
+   const file=await download
+   assert.match(file.suggestedFilename(),/\.csv$/)
+   let data=''
+   for await(const chunk of await file.createReadStream())data+=chunk
+   const rows=data.trim().split('\n').slice(1).map(line=>line.trim().split(','))
+   assert.ok(result.includes('共 '+rows.length+' 幀'))
+   const times=rows.map(row=>Number(row[1])).sort((a,b)=>b-a)
+   const fps=v=>1000*v.length/v.reduce((a,b)=>a+b,0)
+   const weighted=.8*fps(times)+.2*fps(times.slice(0,Math.ceil(times.length*.01)))
+   const [w,h,samples]=rows[0].slice(4,7).map(Number)
+   assert.ok(Math.abs(10000*weighted*w*h*samples/(1920*1080*60)-Number(rows[0][8]))<3)
+   assert.match(await page.locator('aside').textContent(),/衝擊 [1-9]\d*\s+湧浪 [1-9]/)
+   assert.match(await page.locator('aside').textContent(),/外圍受損 [1-9]\d* 棟/)
    assert.deepEqual(errors,[])
    console.log(await page.locator('body').innerText())
+   if(process.env.RETRY){
+     await page.getByText('再次測試').click()
+     await page.waitForTimeout(800)
+     await page.setViewportSize({width:800,height:640})
+     await page.getByText('返回主畫面').waitFor()
+     assert.equal(await page.locator('.score strong').innerText(),'—')
+   }
    await page.getByText('返回主畫面').click()
  }
  await page.setViewportSize({width:390,height:844})
  await page.reload({waitUntil:"networkidle"})
  await page.waitForTimeout(1200)
  await page.screenshot({path:'test-mobile.png'})
+ await page.getByRole('button',{name:'標準'}).click()
  await page.getByText('Tsar Bomba').click()
  await page.locator('.primary').click()
  await page.waitForTimeout(5300)
@@ -45,7 +74,10 @@ try{
  await page.locator('.primary').click()
  await page.waitForTimeout(5500)
  await page.screenshot({path:'test-quiet.png'})
- await page.getByText('停止測試').click()
+ await page.getByText('返回主畫面').waitFor()
+ await page.screenshot({path:'test-mobile-report.png'})
+ assert.equal(await page.locator('.report').evaluate(el=>el.scrollWidth<=el.clientWidth),true)
+ await page.getByText('返回主畫面').click()
  await page.getByText('沿海城市壓力測試').waitFor()
  assert.deepEqual(errors,[])
 }finally{await browser.close()}

@@ -1,6 +1,7 @@
 import * as T from 'three'
 
-// One scene pass and one composite. Use mip levels for broad glow without a blur chain.
+export const profiles=['標準','高負載','極限']
+// Each sample renders the full scene with a different subpixel camera offset.
 export function lens(renderer:T.WebGLRenderer){
   const hdr=renderer.extensions.has('EXT_color_buffer_float')
   const frame=new T.WebGLRenderTarget(1,1,{
@@ -9,15 +10,15 @@ export function lens(renderer:T.WebGLRenderer){
   })
   const size=new T.Vector2(),center=new T.Vector3()
   const uniforms={image:{value:frame.texture},center:{value:center},aspect:{value:1},
-    age:{value:-1},power:{value:0},quiet:{value:0}}
+    age:{value:-1},power:{value:0},quiet:{value:0},weight:{value:1}}
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-    depthTest:false,depthWrite:false,uniforms,
+    depthTest:false,depthWrite:false,uniforms,transparent:true,blending:T.AdditiveBlending,
     vertexShader:`varying vec2 v; void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`
       varying vec2 v;
       uniform sampler2D image;
       uniform vec3 center;
-      uniform float aspect,age,power,quiet;
+      uniform float aspect,age,power,quiet,weight;
       void main(){
         float t=max(age,0.);
         float live=step(0.,age);
@@ -39,26 +40,48 @@ export function lens(renderer:T.WebGLRenderer){
         col=min(col,vec3(.76))+.24*excess/(.24+excess);
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
+        gl_FragColor.a=weight;
       }`
   }))
   quad.frustumCulled=false
   const screen=new T.Scene(),cam=new T.OrthographicCamera()
   screen.add(quad)
   renderer.info.autoReset=false
-  return (scene:T.Scene,camera:T.PerspectiveCamera,t:number,level:number,quiet:boolean,running:boolean)=>{
+  const offsets=[[[0,0]],[[-.25,.25],[.25,-.25]],[[-.375,-.125],[.125,-.375],[-.125,.375],[.375,.125]]]
+  const limit=renderer.capabilities.maxTextureSize
+  return (scene:T.Scene,camera:T.PerspectiveCamera,t:number,level:number,quiet:boolean,running:boolean,profile:number)=>{
     renderer.info.reset()
-    if(!running){renderer.render(scene,camera);return}
     renderer.getDrawingBufferSize(size)
-    const scale=Math.min(1,Math.sqrt(3000000/(size.x*size.y)))
-    frame.setSize(Math.floor(size.x*scale),Math.floor(size.y*scale))
-    renderer.setRenderTarget(frame)
-    renderer.render(scene,camera)
-    renderer.setRenderTarget(null)
-    center.set(0,7,16).project(camera).multiplyScalar(.5).addScalar(.5)
+    if(!running){
+      if(frame.width>1)frame.setSize(1,1)
+      renderer.render(scene,camera)
+      return {width:size.x,height:size.y,samples:1,hdr}
+    }
+    const pixels=[Math.min(size.x*size.y,3000000),2560*1440,3840*2160][profile]
+    const scale=Math.min(limit/Math.max(size.x,size.y),Math.sqrt(pixels/(size.x*size.y)))
+    const width=Math.max(1,Math.round(size.x*scale)),height=Math.max(1,Math.round(size.y*scale))
+    frame.setSize(width,height)
+    const pattern=offsets[profile]
     uniforms.age.value=t
     uniforms.aspect.value=camera.aspect
     uniforms.power.value=.43+.19*level
     uniforms.quiet.value=Number(quiet)
-    renderer.render(screen,cam)
+    uniforms.weight.value=1/pattern.length
+    renderer.autoClear=false
+    renderer.setClearColor(0x000000,0)
+    renderer.clear()
+    for(const [x,y] of pattern){
+      camera.projectionMatrix.elements[8]=2*x/width
+      camera.projectionMatrix.elements[9]=2*y/height
+      renderer.setRenderTarget(frame)
+      renderer.clear()
+      renderer.render(scene,camera)
+      renderer.setRenderTarget(null)
+      center.set(0,7,16).project(camera).multiplyScalar(.5).addScalar(.5)
+      renderer.render(screen,cam)
+    }
+    camera.updateProjectionMatrix()
+    renderer.autoClear=true
+    return {width,height,samples:pattern.length,hdr}
   }
 }
